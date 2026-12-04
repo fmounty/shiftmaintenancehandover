@@ -1,0 +1,360 @@
+// Step 2 – shift handovers: list, write/edit, read and acknowledge, open actions.
+
+import { rpc } from './supabase.js?v=5';
+import { esc, toast, friendlyError, ukDate, ukTime, ukDateTime, PRIORITY_LABELS, priorityBadge } from './utils.js?v=5';
+
+const NEED_TO_KNOW = [
+  ['member_incidents', 'Member incidents', 'Complaints, accidents, behaviour, anything involving a member'],
+  ['first_aid', 'First aid given', 'Who, what happened, treatment given, whether a form was completed'],
+  ['pool_checks', 'Pool checks', 'Readings, closures, anything unusual with the pools or spa'],
+  ['opening_closing_checks', 'Opening and closing checks', 'Anything not done or not right'],
+  ['other_notes', 'Anything else to know', 'Visitors, deliveries, staffing, events tomorrow'],
+];
+
+const londonToday = () => new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/London' }).format(new Date());
+const londonTimeNow = () => new Intl.DateTimeFormat('en-GB', { timeZone: 'Europe/London', hour: '2-digit', minute: '2-digit', hour12: false }).format(new Date());
+const plural = (n, one, many) => `${n} ${n === 1 ? one : many}`;
+
+let staffCache;
+async function staffList() {
+  if (!staffCache) staffCache = (await rpc('app_staff_list')).filter((s) => s.active);
+  return staffCache;
+}
+
+export function viewHandovers(el, rest, me) {
+  const [first, second] = rest;
+  if (!first) return listView(el, me, 'handovers');
+  if (first === 'actions') return listView(el, me, 'actions');
+  if (first === 'new') return formView(el, me, null);
+  if (second === 'edit') return formView(el, me, first);
+  return detailView(el, me, first);
+}
+
+function errorBox(el, err) {
+  el.innerHTML = `<div class="alert error">${esc(friendlyError(err))}</div><p><a href="#/handovers">Back to handovers</a></p>`;
+}
+
+// ---------------------------------------------------------------- List
+async function listView(el, me, tab) {
+  el.innerHTML = `
+    <div class="page-head">
+      <h1>Handovers</h1>
+      <a class="btn" href="#/handovers/new">Write handover</a>
+    </div>
+    <nav class="tabs" aria-label="Handover views">
+      <a href="#/handovers" class="${tab === 'handovers' ? 'active' : ''}">Handovers</a>
+      <a href="#/handovers/actions" class="${tab === 'actions' ? 'active' : ''}">Open actions</a>
+    </nav>
+    <div id="listBody"><p class="muted">Loading…</p></div>`;
+  const body = el.querySelector('#listBody');
+
+  if (tab === 'actions') return actionsList(body, me);
+
+  let list;
+  try { list = await rpc('app_handover_list', { p_limit: 50, p_offset: 0 }); } catch (err) { return errorBox(body, err); }
+  if (!list.length) {
+    body.innerHTML = `<div class="empty"><p>No handovers yet. Write one at the end of your shift so the next person knows where things stand.</p>
+      <a class="btn" href="#/handovers/new">Write the first handover</a></div>`;
+    return;
+  }
+
+  body.innerHTML = `<div class="ho-list">${list.map((h) => {
+    const unread = !h.is_mine && !h.acknowledged_by_me;
+    return `
+      <a class="ho-item ${unread ? 'unread' : ''}" href="#/handovers/${h.id}">
+        <div class="ho-date">
+          <b>${esc(new Date(h.shift_date + 'T12:00:00').toLocaleDateString('en-GB', { day: 'numeric' }))}</b>
+          <span>${esc(new Date(h.shift_date + 'T12:00:00').toLocaleDateString('en-GB', { weekday: 'short' }))}</span>
+          <span>${esc(new Date(h.shift_date + 'T12:00:00').toLocaleDateString('en-GB', { month: 'short' }))}</span>
+        </div>
+        <div class="ho-main">
+          <div class="ho-title">${esc(h.author_name)}${h.shift_start ? `<span class="muted">, ${ukTime(h.shift_start)}–${ukTime(h.shift_end)}</span>` : ''}</div>
+          <p class="ho-snippet">${esc(h.summary) || '<span class="muted">No summary</span>'}</p>
+          <div class="ho-tags">
+            ${unread ? '<span class="badge high">Not read by you</span>' : ''}
+            ${h.open_actions ? `<span class="badge">${plural(h.open_actions, 'open action', 'open actions')}</span>` : ''}
+            <span class="muted">Read by ${plural(h.ack_count, 'person', 'people')}</span>
+          </div>
+        </div>
+      </a>`;
+  }).join('')}</div>`;
+}
+
+async function actionsList(body, me) {
+  let all;
+  try { all = await rpc('app_actions_open', { p_mine: false }); } catch (err) { return errorBox(body, err); }
+  if (!all.length) { body.innerHTML = '<div class="all-clear">✓ No open actions. Everything from previous handovers is done.</div>'; return; }
+  const mine = all.filter((a) => a.assignee_id === me.id);
+  const others = all.filter((a) => a.assignee_id !== me.id);
+  const section = (title, items) => items.length ? `
+    <div class="panel"><div class="panel-head"><h2>${title}</h2></div>
+      <div class="panel-body"><ul class="actions">${items.map((a) => actionRow(a, { showSource: true })).join('')}</ul></div></div>` : '';
+  body.innerHTML = section('Assigned to you', mine) + section(mine.length ? 'Everyone else' : 'All open actions', others);
+  bindActionRows(body, me, () => actionsList(body, me), all);
+}
+
+// ---------------------------------------------------------------- Actions (shared)
+function actionRow(a, { showSource = false, canDelete = false } = {}) {
+  const done = a.status === 'done';
+  return `
+    <li class="action ${done ? 'done' : ''}" data-id="${a.id}">
+      <label class="tick" title="${done ? 'Mark as not done' : 'Mark as done'}">
+        <input type="checkbox" ${done ? 'checked' : ''} aria-label="Done: ${esc(a.description)}">
+      </label>
+      <div class="action-main">
+        <div class="action-text">${esc(a.description)}</div>
+        <div class="action-meta">
+          ${priorityBadge(a.priority)}
+          ${a.assignee_name ? `<span>For ${esc(a.assignee_name)}</span>` : '<span>Anyone</span>'}
+          ${done ? `<span>Done by ${esc(a.completed_by_name || 'someone')} ${ukDateTime(a.completed_at)}</span>` : ''}
+          ${showSource ? `<a href="#/handovers/${a.handover_id}">From ${esc(a.handover_author)}'s handover, ${ukDate(a.shift_date)}</a>` : ''}
+        </div>
+      </div>
+      ${canDelete ? '<button class="btn small secondary remove" title="Delete action">Delete</button>' : ''}
+    </li>`;
+}
+
+function bindActionRows(root, me, reload, actions) {
+  root.querySelectorAll('li.action input[type=checkbox]').forEach((cb) => cb.onchange = async () => {
+    const li = cb.closest('li');
+    const id = li.dataset.id;
+    const a = actions?.find((x) => x.id === id);
+    try {
+      await rpc('app_action_update', {
+        p_id: id, p_status: cb.checked ? 'done' : 'open',
+        p_assignee: a ? a.assignee_id : null, p_priority: null,
+      });
+      toast(cb.checked ? 'Action marked as done.' : 'Action reopened.');
+      reload();
+    } catch (err) { cb.checked = !cb.checked; toast(friendlyError(err), 'error'); }
+  });
+  root.querySelectorAll('li.action button.remove').forEach((btn) => btn.onclick = async () => {
+    if (!confirm('Delete this action? It will be removed from the handover.')) return;
+    try { await rpc('app_action_delete', { p_id: btn.closest('li').dataset.id }); toast('Action deleted.'); reload(); }
+    catch (err) { toast(friendlyError(err), 'error'); }
+  });
+}
+
+
+// ---------------------------------------------------------------- Detail
+async function detailView(el, me, id) {
+  el.innerHTML = '<p class="muted">Loading…</p>';
+  let h, staff;
+  try { [h, staff] = await Promise.all([rpc('app_handover_get', { p_id: id }), staffList()]); } catch (err) { return errorBox(el, err); }
+
+  const needsAck = !h.is_mine && !h.acknowledged_by_me;
+  const isManager = ['admin', 'duty_manager'].includes(me.role);
+  const filled = NEED_TO_KNOW.filter(([key]) => (h[key] || '').trim());
+
+  el.innerHTML = `
+    <p class="crumb"><a href="#/handovers">Handovers</a></p>
+    <div class="page-head">
+      <div>
+        <h1>${esc(new Date(h.shift_date + 'T12:00:00').toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' }))}</h1>
+        <p class="muted" style="margin:0">
+          Written by ${esc(h.author_name)}${h.shift_start ? `, shift ${ukTime(h.shift_start)}–${ukTime(h.shift_end)}` : ''}.
+          Saved ${ukDateTime(h.created_at)}${h.edited ? `, edited ${ukDateTime(h.updated_at)}` : ''}.
+        </p>
+      </div>
+      ${h.can_edit ? `<a class="btn secondary" href="#/handovers/${h.id}/edit">Edit</a>` : ''}
+    </div>
+
+    ${needsAck ? `
+      <div class="ack-bar">
+        <div><strong>Please read this handover.</strong> Confirm when you've read it so ${esc(h.author_name.split(' ')[0])} knows it's been picked up.</div>
+        <button class="btn" id="ackBtn">I've read this</button>
+      </div>` : ''}
+
+    <div class="dash-cols">
+      <div>
+        <div class="panel"><div class="panel-body ho-body">
+          ${h.on_duty ? `<section><h3>On duty</h3><p>${esc(h.on_duty)}</p></section>` : ''}
+          <section><h3>Summary of the shift</h3><p>${esc(h.summary) || '<span class="muted">No summary written.</span>'}</p></section>
+          ${h.actions_completed ? `<section><h3>Done this shift</h3><p>${esc(h.actions_completed)}</p></section>` : ''}
+        </div></div>
+
+        <div class="panel">
+          <div class="panel-head"><h2>Need to know</h2></div>
+          <div class="panel-body ho-body">
+            ${filled.length ? filled.map(([key, label]) => `<section class="ntk"><h3>${label}</h3><p>${esc(h[key])}</p></section>`).join('')
+              : '<p class="muted">Nothing extra recorded.</p>'}
+          </div>
+        </div>
+      </div>
+
+      <div>
+        <div class="panel">
+          <div class="panel-head"><h2>Outstanding actions</h2><span class="muted">${h.open_actions} open</span></div>
+          <div class="panel-body">
+            ${h.actions.length ? `<ul class="actions">${h.actions.map((a) => actionRow(a, { canDelete: isManager })).join('')}</ul>` : '<p class="muted">No actions on this handover.</p>'}
+            <details class="add-action">
+              <summary>Add an action</summary>
+              <form id="addAction" class="action-form">
+                <label for="aDesc">What needs doing</label>
+                <input id="aDesc" required>
+                <div class="two">
+                  <div><label for="aWho">Who</label>${assigneeSelect('aWho', staff, '')}</div>
+                  <div><label for="aPri">Priority</label>${prioritySelect('aPri', 'medium')}</div>
+                </div>
+                <p><button class="btn" type="submit">Add action</button></p>
+              </form>
+            </details>
+          </div>
+        </div>
+
+        <div class="panel">
+          <div class="panel-head"><h2>Read by</h2></div>
+          <div class="panel-body">
+            ${h.acknowledgements.length ? `<ul class="readers">${h.acknowledgements.map((a) => `<li><b>${esc(a.full_name)}</b><span class="muted">${ukDateTime(a.acknowledged_at)}</span></li>`).join('')}</ul>`
+              : '<p class="muted">No one has confirmed reading this yet.</p>'}
+          </div>
+        </div>
+      </div>
+    </div>`;
+
+  const reload = () => detailView(el, me, id);
+  el.querySelector('#ackBtn')?.addEventListener('click', async (e) => {
+    e.target.disabled = true;
+    try { await rpc('app_handover_acknowledge', { p_id: h.id }); toast('Thanks, marked as read.'); reload(); }
+    catch (err) { e.target.disabled = false; toast(friendlyError(err), 'error'); }
+  });
+  bindActionRows(el, me, reload, h.actions);
+  el.querySelector('#addAction').onsubmit = async (e) => {
+    e.preventDefault();
+    try {
+      await rpc('app_action_add', {
+        p_handover: h.id, p_description: el.querySelector('#aDesc').value,
+        p_assignee: el.querySelector('#aWho').value || null, p_priority: el.querySelector('#aPri').value,
+      });
+      toast('Action added.');
+      reload();
+    } catch (err) { toast(friendlyError(err), 'error'); }
+  };
+}
+
+function assigneeSelect(id, staff, selected) {
+  return `<select id="${id}" class="${id}"><option value="">Anyone</option>${staff.map((s) =>
+    `<option value="${s.id}" ${s.id === selected ? 'selected' : ''}>${esc(s.full_name || s.username)}</option>`).join('')}</select>`;
+}
+
+function prioritySelect(id, selected) {
+  return `<select id="${id}" class="${id}">${Object.entries(PRIORITY_LABELS).map(([v, l]) =>
+    `<option value="${v}" ${v === selected ? 'selected' : ''}>${l}</option>`).join('')}</select>`;
+}
+
+// ---------------------------------------------------------------- Write / edit
+async function formView(el, me, id) {
+  el.innerHTML = '<p class="muted">Loading…</p>';
+  const draftKey = `mh-handover-draft-${me.id}`;
+  let h = null, staff;
+  try {
+    [h, staff] = await Promise.all([id ? rpc('app_handover_get', { p_id: id }) : null, staffList()]);
+  } catch (err) { return errorBox(el, err); }
+  if (h && !h.can_edit) return errorBox(el, new Error('forbidden'));
+
+  let draft = null;
+  if (!id) { try { draft = JSON.parse(localStorage.getItem(draftKey) || 'null'); } catch { draft = null; } }
+  const v = h || draft?.data || { shift_date: londonToday(), shift_end: londonTimeNow(), on_duty: me.full_name };
+  const val = (k) => esc(v[k] ?? '');
+  const time = (k) => esc((v[k] || '').slice(0, 5));
+
+  el.innerHTML = `
+    <p class="crumb"><a href="${id ? `#/handovers/${id}` : '#/handovers'}">${id ? 'Back to handover' : 'Handovers'}</a></p>
+    <h1>${id ? 'Edit handover' : 'Write handover'}</h1>
+    ${draft && !id ? `<div class="alert info row" style="justify-content:space-between">Picked up your unsaved draft from ${ukDateTime(draft.savedAt)}.
+      <button class="btn small secondary" id="discard" type="button">Start again</button></div>` : ''}
+    <form id="hoForm" class="ho-form">
+      <div class="panel"><div class="panel-body">
+        <div class="three">
+          <div><label for="shift_date">Date</label><input id="shift_date" type="date" required value="${val('shift_date')}"></div>
+          <div><label for="shift_start">Shift start</label><input id="shift_start" type="time" value="${time('shift_start')}"></div>
+          <div><label for="shift_end">Shift end</label><input id="shift_end" type="time" value="${time('shift_end')}"></div>
+        </div>
+        <label for="on_duty">Who was on duty</label>
+        <input id="on_duty" value="${val('on_duty')}" placeholder="e.g. Fin M (DM), Josh S, Alice P">
+        <label for="summary">Summary of the shift</label>
+        <textarea id="summary" required rows="5" placeholder="How did it go? What should the next person know first?">${val('summary')}</textarea>
+        <label for="actions_completed">Done this shift</label>
+        <textarea id="actions_completed" rows="3" placeholder="Jobs finished, problems sorted">${val('actions_completed')}</textarea>
+      </div></div>
+
+      <div class="panel">
+        <div class="panel-head"><h2>Need to know</h2><span class="muted">Leave blank if nothing to report</span></div>
+        <div class="panel-body">
+          ${NEED_TO_KNOW.map(([key, label, hint]) => `
+            <label for="${key}">${label}</label>
+            <textarea id="${key}" rows="2" placeholder="${esc(hint)}">${val(key)}</textarea>`).join('')}
+        </div>
+      </div>
+
+      <div class="panel">
+        <div class="panel-head"><h2>${id ? 'Add outstanding actions' : 'Outstanding actions'}</h2></div>
+        <div class="panel-body">
+          ${id && h.actions.length ? `<p class="muted">This handover already has ${plural(h.actions.length, 'action', 'actions')}. Tick, reassign or delete them from the handover page.</p>` : ''}
+          <div id="newActions"></div>
+          <button class="btn secondary small" type="button" id="addRow">Add an action</button>
+        </div>
+      </div>
+
+      <div class="form-foot">
+        <button class="btn" type="submit" id="saveBtn">${id ? 'Save changes' : 'Save handover'}</button>
+        <a class="btn secondary" href="${id ? `#/handovers/${id}` : '#/handovers'}">Cancel</a>
+        ${!id ? '<span class="muted" id="draftNote">Your draft saves on this device as you type.</span>' : ''}
+      </div>
+    </form>`;
+
+  const rows = el.querySelector('#newActions');
+  const addRow = (a = {}) => {
+    const div = document.createElement('div');
+    div.className = 'action-row';
+    div.innerHTML = `
+      <input class="desc" placeholder="What needs doing" value="${esc(a.description || '')}" aria-label="Action">
+      ${assigneeSelect('who', staff, a.assignee_id || '')}
+      ${prioritySelect('pri', a.priority || 'medium')}
+      <button type="button" class="btn small secondary" aria-label="Remove this action">Remove</button>`;
+    div.querySelectorAll('select').forEach((sel) => sel.removeAttribute('id'));
+    div.querySelector('button').onclick = () => { div.remove(); saveDraft(); };
+    rows.appendChild(div);
+    return div;
+  };
+  (draft && !id ? draft.actions : []).forEach(addRow);
+  if (!id && !rows.children.length) addRow();
+  el.querySelector('#addRow').onclick = () => addRow().querySelector('.desc').focus();
+
+  const fields = ['shift_date', 'shift_start', 'shift_end', 'on_duty', 'summary', 'actions_completed', ...NEED_TO_KNOW.map(([k]) => k)];
+  const collect = () => ({
+    data: Object.fromEntries(fields.map((f) => [f, el.querySelector('#' + f).value])),
+    actions: [...rows.querySelectorAll('.action-row')].map((r) => ({
+      description: r.querySelector('.desc').value.trim(), assignee_id: r.querySelector('.who').value || null, priority: r.querySelector('.pri').value,
+    })),
+  });
+
+  let draftTimer;
+  function saveDraft() {
+    if (id) return;
+    clearTimeout(draftTimer);
+    draftTimer = setTimeout(() => {
+      try { localStorage.setItem(draftKey, JSON.stringify({ ...collect(), savedAt: new Date().toISOString() })); } catch { /* no storage */ }
+    }, 400);
+  }
+  el.querySelector('#hoForm').addEventListener('input', saveDraft);
+  el.querySelector('#discard')?.addEventListener('click', () => {
+    try { localStorage.removeItem(draftKey); } catch { /* ignore */ }
+    formView(el, me, null);
+  });
+
+  el.querySelector('#hoForm').onsubmit = async (e) => {
+    e.preventDefault();
+    const btn = el.querySelector('#saveBtn');
+    btn.disabled = true;
+    const { data, actions } = collect();
+    try {
+      const newId = await rpc('app_handover_save', { p_id: id, p_data: data, p_new_actions: actions.filter((a) => a.description) });
+      clearTimeout(draftTimer);
+      if (!id) { try { localStorage.removeItem(draftKey); } catch { /* ignore */ } }
+      toast(id ? 'Changes saved.' : 'Handover saved. The next person will see it when they sign in.');
+      location.hash = `#/handovers/${newId}`;
+    } catch (err) { btn.disabled = false; toast(friendlyError(err), 'error'); }
+  };
+}
+

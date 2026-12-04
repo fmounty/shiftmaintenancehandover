@@ -2,9 +2,10 @@
 // Step 1: username + password logins, roles, app layout, team admin and email recipients.
 // Handovers, maintenance and the dashboard are filled in by later steps.
 
-import { rpc, getToken, setToken, isConfigured } from './supabase.js?v=4';
-import { APP_NAME, SITE_NAME } from './config.js?v=4';
-import { esc, toast, friendlyError, ukDate, ukTime, ukDateTime, ROLE_LABELS, AREA_LABELS, PRIORITY_LABELS } from './utils.js?v=4';
+import { rpc, getToken, setToken, isConfigured } from './supabase.js?v=5';
+import { APP_NAME, SITE_NAME } from './config.js?v=5';
+import { viewHandovers } from './handovers.js?v=5';
+import { esc, toast, friendlyError, ukDate, ukTime, ukDateTime, ROLE_LABELS, AREA_LABELS, PRIORITY_LABELS } from './utils.js?v=5';
 
 const app = document.getElementById('app');
 const state = { me: null };
@@ -46,7 +47,7 @@ const isAdmin = () => state.me?.role === 'admin';
 // ---------------------------------------------------------------- Router
 const routes = {
   '/': { title: 'Dashboard', view: viewDashboard },
-  '/handovers': { title: 'Handovers', view: comingSoon('Shift handovers', 'Step 2') },
+  '/handovers': { title: 'Handovers', view: (el, rest) => viewHandovers(el, rest, state.me) },
   '/maintenance': { title: 'Maintenance', view: comingSoon('Maintenance log and flagging', 'Step 3') },
   '/history': { title: 'History', view: comingSoon('History and search', 'Step 4') },
   '/account': { title: 'My account', view: viewAccount },
@@ -57,23 +58,23 @@ const routes = {
 function currentPath() {
   const parts = location.hash.replace(/^#/, '').split('/').filter(Boolean);
   const two = '/' + parts.slice(0, 2).join('/');
-  if (routes[two]) return two;
+  if (routes[two]) return { path: two, rest: parts.slice(2) };
   const one = '/' + (parts[0] ?? '');
-  return routes[one] ? one : '/';
+  return routes[one] ? { path: one, rest: parts.slice(1) } : { path: '/', rest: [] };
 }
 
 function render() {
   if (!state.me) return renderSignIn();
   if (state.me.must_change_password) return renderForcedPasswordChange();
 
-  const path = currentPath();
+  const { path, rest } = currentPath();
   const route = routes[path];
   if (route.admin && !isAdmin()) { location.hash = '#/'; return; }
 
-  document.title = `${route.title} · ${APP_NAME}`;
+  document.title = `${route.title} – ${APP_NAME}`;
   app.innerHTML = shell(path);
   bindShell();
-  route.view(document.getElementById('view'));
+  route.view(document.getElementById('view'), rest);
 }
 
 function shell(path) {
@@ -265,7 +266,7 @@ async function viewDashboard(el) {
           <h1>${greeting}, ${esc(first)}</h1>
           <p id="heroLine">Checking what's happened since the last shift…</p>
           <div class="hero-actions">
-            <a class="btn" href="#/handovers">Write handover</a>
+            <a class="btn" href="#/handovers/new">Write handover</a>
             <a class="btn secondary" href="#/maintenance">Report an issue</a>
           </div>
         </div>
@@ -318,7 +319,7 @@ async function viewDashboard(el) {
       <div class="panel-body">
         <div class="empty">
           <p>No handovers yet. The first one will appear here for whoever's on next.</p>
-          <a class="btn" href="#/handovers">Write the first handover</a>
+          <a class="btn" href="#/handovers/new">Write the first handover</a>
         </div>
       </div>
     </div>`;
@@ -364,7 +365,7 @@ async function viewDashboard(el) {
     <div class="pulse">
       ${stat('#/maintenance', flagged, flagged === 1 ? 'Flagged issue' : 'Flagged issues', 'hot')}
       ${stat('#/maintenance', d.open_issues, d.open_issues === 1 ? 'Open maintenance issue' : 'Open maintenance issues')}
-      ${stat('#/handovers', d.my_actions, d.my_actions === 1 ? 'Action assigned to you' : 'Actions assigned to you', 'warm')}
+      ${stat('#/handovers/actions', d.my_actions, d.my_actions === 1 ? 'Action assigned to you' : 'Actions assigned to you', 'warm')}
       ${stat('#/history', d.resolved_this_week, 'Fixed in the last 7 days')}
     </div>
     <div class="dash-cols">
