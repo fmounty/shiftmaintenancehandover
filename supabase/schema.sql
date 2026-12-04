@@ -449,3 +449,42 @@ create index on public.handover_actions (status);
 create index on public.maintenance_issues (status, priority);
 create index on public.maintenance_issues (flagged) where flagged;
 create index on public.audit_log (table_name, record_id);
+
+-- ---------- Dashboard ---------------------------------------------------
+create or replace function public.app_dashboard(p_token text)
+returns jsonb language plpgsql security definer set search_path = public, extensions as $$
+declare me public.staff%rowtype := public._me(p_token); h record; res jsonb;
+begin
+  select ho.id, ho.shift_date, ho.shift_start, ho.shift_end, ho.summary, ho.created_at,
+         s.full_name as author_name, s.id as author_id
+    into h
+    from public.handovers ho join public.staff s on s.id = ho.author_id
+   order by ho.shift_date desc, ho.created_at desc limit 1;
+
+  res := jsonb_build_object(
+    'latest_handover', case when h.id is null then null else jsonb_build_object(
+        'id', h.id, 'shift_date', h.shift_date, 'shift_start', h.shift_start, 'shift_end', h.shift_end,
+        'summary', left(h.summary, 400), 'created_at', h.created_at, 'author_name', h.author_name,
+        'is_mine', h.author_id = me.id,
+        'acknowledged_by_me', exists (select 1 from public.handover_acknowledgements a where a.handover_id = h.id and a.staff_id = me.id),
+        'ack_count', (select count(*) from public.handover_acknowledgements a where a.handover_id = h.id),
+        'open_actions', (select count(*) from public.handover_actions x where x.handover_id = h.id and x.status = 'open'))
+      end,
+    'open_actions', (select count(*) from public.handover_actions where status = 'open'),
+    'my_actions', (select count(*) from public.handover_actions where status = 'open' and assignee_id = me.id),
+    'issues_by_area', coalesce((select jsonb_object_agg(area, n) from (
+        select area, count(*) n from public.maintenance_issues where status <> 'resolved' group by area) t), '{}'::jsonb),
+    'open_issues', (select count(*) from public.maintenance_issues where status <> 'resolved'),
+    'attention', coalesce((select jsonb_agg(x order by x.flagged desc, x.prio desc, x.created_at) from (
+        select i.id, i.title, i.area, i.location, i.priority, i.status, i.flagged, i.created_at,
+               case i.priority when 'urgent' then 4 when 'high' then 3 when 'medium' then 2 else 1 end prio
+          from public.maintenance_issues i
+         where i.status <> 'resolved' and (i.flagged or i.priority in ('urgent', 'high'))
+         order by i.flagged desc, prio desc, i.created_at limit 8) x), '[]'::jsonb),
+    'resolved_this_week', (select count(*) from public.maintenance_issues where resolved_at > now() - interval '7 days'),
+    'on_today', coalesce((select jsonb_agg(jsonb_build_object('full_name', full_name, 'role', role) order by last_login_at)
+        from public.staff where active and last_login_at >= date_trunc('day', now() at time zone 'Europe/London') at time zone 'Europe/London'), '[]'::jsonb)
+  );
+  return res;
+end $$;
+grant execute on function public.app_dashboard(text) to anon, authenticated;

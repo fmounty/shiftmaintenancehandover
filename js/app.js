@@ -4,7 +4,7 @@
 
 import { rpc, getToken, setToken, isConfigured } from './supabase.js';
 import { APP_NAME, SITE_NAME } from './config.js';
-import { esc, toast, friendlyError, ukDateTime, ROLE_LABELS } from './utils.js';
+import { esc, toast, friendlyError, ukDate, ukTime, ukDateTime, ROLE_LABELS, AREA_LABELS, PRIORITY_LABELS } from './utils.js';
 
 const app = document.getElementById('app');
 const state = { me: null };
@@ -81,8 +81,8 @@ function shell(path) {
   return `
     <header class="topbar">
       <button class="menu-btn" id="menuBtn" aria-label="Menu">☰</button>
-      <a class="brand" href="#/">${esc(APP_NAME)} · ${esc(SITE_NAME)}</a>
-      <span class="who">${esc(state.me.full_name || state.me.username)} · ${ROLE_LABELS[state.me.role]}</span>
+      <a class="brand" href="#/">${esc(APP_NAME)} <span>${esc(SITE_NAME)}</span></a>
+      <span class="who">${esc(state.me.full_name || state.me.username)}, ${ROLE_LABELS[state.me.role]}</span>
       <button class="btn small secondary" id="signOut">Sign out</button>
     </header>
     <div class="shell">
@@ -110,9 +110,12 @@ function authPage(title, sub, body) {
   app.innerHTML = `
     <div class="auth-page">
       <div class="card auth-card">
-        <h1>${esc(title)}</h1>
-        <p class="sub">${sub}</p>
-        ${body}
+        <div class="lane-rope"></div>
+        <div class="auth-body">
+          <h1>${esc(title)}</h1>
+          <p class="sub">${sub}</p>
+          ${body}
+        </div>
       </div>
     </div>`;
 }
@@ -123,7 +126,7 @@ async function renderSignIn() {
   try { setupNeeded = await rpc('app_setup_needed', {}, { auth: false }); } catch { /* show normal sign-in */ }
   if (setupNeeded) return renderFirstAdmin();
 
-  authPage(APP_NAME, `${esc(SITE_NAME)} · Sign in to continue`, `
+  authPage(APP_NAME, `${esc(SITE_NAME)} shift handover and maintenance log`, `
     <form id="signInForm">
       <label for="username">Username</label>
       <input id="username" autocomplete="username" autocapitalize="none" spellcheck="false" required>
@@ -132,7 +135,7 @@ async function renderSignIn() {
       <div id="msg"></div>
       <p><button class="btn block" type="submit">Sign in</button></p>
     </form>
-    <p class="muted" style="text-align:center;font-size:.9rem">Forgotten your password or need an account?<br>Ask an admin.</p>`);
+    <p class="foot">Forgotten your password or need an account? Ask an admin.</p>`);
 
   document.getElementById('username').focus();
   document.getElementById('signInForm').onsubmit = async (e) => {
@@ -232,15 +235,141 @@ function comingSoon(name, step) {
   return (el) => { el.innerHTML = `<h1>${esc(name)}</h1><div class="card placeholder">Coming in ${esc(step)} of the build.</div>`; };
 }
 
-function viewDashboard(el) {
-  const first = (state.me.full_name || '').split(' ')[0];
+let clockTimer;
+
+function londonNow() {
+  const parts = Object.fromEntries(new Intl.DateTimeFormat('en-GB', {
+    timeZone: 'Europe/London', hour: '2-digit', minute: '2-digit', hour12: false,
+    weekday: 'long', day: 'numeric', month: 'long',
+  }).formatToParts(new Date()).map((p) => [p.type, p.value]));
+  return { hh: parts.hour, mm: parts.minute, day: parts.weekday, date: `${parts.day} ${parts.month}`, hour: Number(parts.hour) };
+}
+
+function initials(name) {
+  return (name || '?').split(/\s+/).filter(Boolean).slice(0, 2).map((w) => w[0].toUpperCase()).join('');
+}
+
+async function viewDashboard(el) {
+  const first = (state.me.full_name || state.me.username).split(' ')[0];
+  const now = londonNow();
+  const greeting = now.hour < 12 ? 'Good morning' : now.hour < 18 ? 'Good afternoon' : 'Good evening';
+
   el.innerHTML = `
-    <h1>Hello${first ? `, ${esc(first)}` : ''}</h1>
-    <p class="muted">Signed in as ${esc(state.me.username)} · ${ROLE_LABELS[state.me.role]}</p>
-    <div class="grid">
-      <div class="card"><h2>Latest handover</h2><p class="muted">Arrives in Step 2.</p></div>
-      <div class="card"><h2>Open actions</h2><p class="muted">Arrives in Step 2.</p></div>
-      <div class="card"><h2>Maintenance &amp; flagged issues</h2><p class="muted">Arrives in Step 3.</p></div>
+    <section class="dash-hero">
+      <div class="dash-hero-inner">
+        <div>
+          <div class="clock" id="clock" aria-label="Current time">${now.hh}<span class="colon">:</span>${now.mm}</div>
+          <div class="hero-when"><strong id="heroDay">${now.day}</strong> ${now.date}</div>
+        </div>
+        <div class="hero-right">
+          <h1>${greeting}, ${esc(first)}</h1>
+          <p id="heroLine">Checking what's happened since the last shift…</p>
+          <div class="hero-actions">
+            <a class="btn" href="#/handovers">Write handover</a>
+            <a class="btn secondary" href="#/maintenance">Report an issue</a>
+          </div>
+        </div>
+      </div>
+      <div class="lane-rope"></div>
+    </section>
+    <div id="dashBody"><p class="muted">Loading…</p></div>`;
+
+  clearInterval(clockTimer);
+  clockTimer = setInterval(() => {
+    const c = document.getElementById('clock');
+    if (!c) return clearInterval(clockTimer);
+    const t = londonNow();
+    c.innerHTML = `${t.hh}<span class="colon">:</span>${t.mm}`;
+  }, 15000);
+
+  let d;
+  try { d = await rpc('app_dashboard'); }
+  catch (err) { el.querySelector('#dashBody').innerHTML = `<div class="alert error">${esc(friendlyError(err))}</div>`; return; }
+  if (!document.body.contains(el)) return;
+
+  const h = d.latest_handover;
+  const flagged = d.attention.filter((i) => i.flagged).length;
+  const urgent = d.attention.filter((i) => i.priority === 'urgent').length;
+
+  // One line that says what matters most right now.
+  let line;
+  if (h && !h.is_mine && !h.acknowledged_by_me) line = `${esc(h.author_name)} left a handover. Read it before you start.`;
+  else if (flagged || urgent) line = `${flagged + urgent} maintenance ${flagged + urgent === 1 ? 'issue needs' : 'issues need'} attention today.`;
+  else if (d.my_actions) line = `You have ${d.my_actions} open ${d.my_actions === 1 ? 'action' : 'actions'} assigned to you.`;
+  else line = 'Nothing waiting on you. Have a good shift.';
+  el.querySelector('#heroLine').innerHTML = line;
+
+  const stat = (href, n, label, cls = '') => `<a href="${href}"><div class="stat ${n ? cls : ''}"><b>${n}</b><span>${label}</span></div></a>`;
+
+  const handoverPanel = h ? `
+    <div class="panel handover-latest ${h.is_mine || h.acknowledged_by_me ? '' : 'unread'}">
+      <div class="panel-head"><h2>Latest handover</h2><a href="#/handovers">All handovers</a></div>
+      <div class="panel-body">
+        <div class="handover-meta">From ${esc(h.author_name)}, ${ukDate(h.shift_date)}${h.shift_start ? `, ${ukTime(h.shift_start)}–${ukTime(h.shift_end)}` : ''}</div>
+        <p class="handover-summary">${esc(h.summary) || '<span class="muted">No summary written.</span>'}</p>
+        <div class="row">
+          <a class="btn" href="#/handovers/${h.id}">${h.is_mine || h.acknowledged_by_me ? 'Open handover' : 'Read and acknowledge'}</a>
+          <span class="muted">${h.open_actions ? `${h.open_actions} open ${h.open_actions === 1 ? 'action' : 'actions'}, ` : ''}read by ${h.ack_count} ${h.ack_count === 1 ? 'person' : 'people'}</span>
+        </div>
+      </div>
+    </div>` : `
+    <div class="panel">
+      <div class="panel-head"><h2>Latest handover</h2></div>
+      <div class="panel-body">
+        <div class="empty">
+          <p>No handovers yet. The first one will appear here for whoever's on next.</p>
+          <a class="btn" href="#/handovers">Write the first handover</a>
+        </div>
+      </div>
+    </div>`;
+
+  const attentionPanel = `
+    <div class="panel">
+      <div class="panel-head"><h2>Needs attention</h2><a href="#/maintenance">Maintenance log</a></div>
+      <div class="panel-body">
+        ${d.attention.length ? `<ul class="attn">${d.attention.map((i) => `
+          <li>
+            <span class="dot ${i.flagged ? 'flag' : i.priority}"></span>
+            <div>
+              <div class="t"><a href="#/maintenance/${i.id}">${esc(i.title)}</a></div>
+              <div class="m">${esc(AREA_LABELS[i.area])}${i.location ? `, ${esc(i.location)}` : ''}. ${i.flagged ? 'Flagged' : PRIORITY_LABELS[i.priority] + ' priority'}, reported ${ukDate(i.created_at)}</div>
+            </div>
+          </li>`).join('')}</ul>`
+        : `<div class="all-clear">✓ No flagged, urgent or high-priority issues.</div>`}
+      </div>
+    </div>`;
+
+  const counts = d.issues_by_area;
+  const clubPanel = `
+    <div class="panel">
+      <div class="panel-head"><h2>Open issues around the club</h2></div>
+      <div class="panel-body">
+        <div class="club">${Object.entries(AREA_LABELS).map(([key, label]) => {
+          const n = counts[key] || 0;
+          return `<a class="area ${n >= 3 ? 'busy' : n ? 'has' : ''}" href="#/maintenance">${esc(label)}<em>${n}</em></a>`;
+        }).join('')}</div>
+      </div>
+    </div>`;
+
+  const crewPanel = `
+    <div class="panel">
+      <div class="panel-head"><h2>Signed in today</h2></div>
+      <div class="panel-body">
+        ${d.on_today.length ? `<div class="crew">${d.on_today.map((p) => `<span><i class="${p.role}">${esc(initials(p.full_name))}</i>${esc(p.full_name)}</span>`).join('')}</div>`
+          : '<p class="muted">No one yet today.</p>'}
+      </div>
+    </div>`;
+
+  el.querySelector('#dashBody').innerHTML = `
+    <div class="pulse">
+      ${stat('#/maintenance', flagged, flagged === 1 ? 'Flagged issue' : 'Flagged issues', 'hot')}
+      ${stat('#/maintenance', d.open_issues, d.open_issues === 1 ? 'Open maintenance issue' : 'Open maintenance issues')}
+      ${stat('#/handovers', d.my_actions, d.my_actions === 1 ? 'Action assigned to you' : 'Actions assigned to you', 'warm')}
+      ${stat('#/history', d.resolved_this_week, 'Fixed in the last 7 days')}
+    </div>
+    <div class="dash-cols">
+      <div>${handoverPanel}${attentionPanel}</div>
+      <div>${clubPanel}${crewPanel}</div>
     </div>`;
 }
 
