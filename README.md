@@ -6,7 +6,7 @@ people you choose (for example you, the maintenance operative and the assistant 
 
 > Internal staff tool – not an official David Lloyd product.
 
-Live at: **https://fmounty.github.io/shiftmaintenancehandover/**
+Live at: **https://nbymanagementhub.com** (GitHub Pages custom domain; the old github.io address redirects)
 
 ## How it fits together
 
@@ -55,7 +55,7 @@ Already done: the database is created, the email function is deployed and `js/co
       |---|---|
       | `RESEND_API_KEY` | the key from Resend |
       | `EMAIL_FROM` | e.g. `Management Hub <alerts@your-domain.co.uk>` (`onboarding@resend.dev` while testing) |
-      | `APP_URL` | `https://fmounty.github.io/shiftmaintenancehandover/` |
+      | `APP_URL` | `https://nbymanagementhub.com/` |
    3. In the app, add the people who should get alerts under *Admin → Email alerts*.
 
 ## Roles
