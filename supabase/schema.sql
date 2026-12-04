@@ -163,7 +163,7 @@ create table public.notification_log (
 
 -- ---------- Timestamps ------------------------------------------------
 create or replace function public.touch_updated_at()
-returns trigger language plpgsql as $$
+returns trigger language plpgsql set search_path = public as $$
 begin
   new.updated_at := now();
   return new;
@@ -176,7 +176,7 @@ create trigger issues_touch before update on public.maintenance_issues
 
 -- Fill in flag / resolve details automatically.
 create or replace function public.issue_status_fields()
-returns trigger language plpgsql as $$
+returns trigger language plpgsql set search_path = public as $$
 begin
   if new.flagged and (tg_op = 'INSERT' or not old.flagged) then
     new.flagged_by := auth.uid();
