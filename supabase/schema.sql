@@ -282,3 +282,13 @@ create index on public.handover_actions (status);
 create index on public.maintenance_issues (status, priority);
 create index on public.maintenance_issues (flagged) where flagged;
 create index on public.audit_log (table_name, record_id);
+
+-- ---------- Lock down function access ----------------------------------
+-- Trigger functions never need to be called directly.
+revoke execute on function public.handle_new_user(), public.protect_profile_fields(), public.write_audit()
+  from public, anon, authenticated;
+-- Role helpers are only needed by signed-in users (inside the security rules).
+revoke execute on function public.my_role(), public.is_active_user(), public.is_manager(), public.is_admin()
+  from public, anon;
+grant execute on function public.my_role(), public.is_active_user(), public.is_manager(), public.is_admin()
+  to authenticated;
