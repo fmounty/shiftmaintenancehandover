@@ -38,6 +38,7 @@ own `staff` table:
 - [x] **Step 2** – shift handovers, outstanding actions, acknowledgements (`supabase/step2_handovers.sql`)
 - [x] **Step 3** – maintenance log with flagging and email alerts (`supabase/step3_maintenance.sql`)
 - [x] **Step 4** – history and search, activity log, CSV download (`supabase/step4_history.sql`)
+- [x] **Step 5** – photos on maintenance issues, notice board, print or save a handover as PDF (`supabase/step5_photos_notices.sql`)
 
 ## Setup
 

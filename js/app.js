@@ -2,12 +2,13 @@
 // Step 1: username + password logins, roles, app layout, team admin and email recipients.
 // Handovers, maintenance and the dashboard are filled in by later steps.
 
-import { rpc, getToken, setToken, isConfigured } from './supabase.js?v=13';
-import { APP_NAME, SITE_NAME } from './config.js?v=13';
-import { viewHandovers } from './handovers.js?v=13';
-import { viewMaintenance } from './maintenance.js?v=13';
-import { viewHistory } from './history.js?v=13';
-import { esc, toast, friendlyError, ukDate, ukTime, ukDateTime, ROLE_LABELS, AREA_LABELS, PRIORITY_LABELS } from './utils.js?v=13';
+import { rpc, getToken, setToken, isConfigured } from './supabase.js?v=14';
+import { APP_NAME, SITE_NAME } from './config.js?v=14';
+import { viewHandovers } from './handovers.js?v=14';
+import { viewMaintenance } from './maintenance.js?v=14';
+import { viewNotices, noticeCard, bindNoticeCards } from './notices.js?v=14';
+import { viewHistory } from './history.js?v=14';
+import { esc, toast, friendlyError, ukDate, ukTime, ukDateTime, ROLE_LABELS, AREA_LABELS, PRIORITY_LABELS } from './utils.js?v=14';
 
 const app = document.getElementById('app');
 const state = { me: null };
@@ -52,6 +53,7 @@ const routes = {
   '/handovers': { title: 'Handovers', view: (el, rest) => viewHandovers(el, rest, state.me) },
   '/maintenance': { title: 'Maintenance', view: (el, rest) => viewMaintenance(el, rest, state.me) },
   '/history': { title: 'History', view: (el, rest) => viewHistory(el, rest, state.me) },
+  '/notices': { title: 'Notice board', view: (el, rest) => viewNotices(el, rest, state.me) },
   '/account': { title: 'My account', view: viewAccount },
   '/admin/team': { title: 'Team', view: viewTeam, admin: true },
   '/admin/recipients': { title: 'Email alerts', view: viewRecipients, admin: true },
@@ -93,6 +95,7 @@ function shell(path) {
         ${link('/', 'Dashboard')}
         ${link('/handovers', 'Handovers')}
         ${link('/maintenance', 'Maintenance')}
+        ${link('/notices', 'Notice board')}
         ${link('/history', 'History')}
         ${link('/account', 'My account')}
         ${isAdmin() ? `<div class="section">Admin</div>${link('/admin/team', 'Team')}${link('/admin/recipients', 'Email alerts')}` : ''}
@@ -285,8 +288,8 @@ async function viewDashboard(el) {
     c.innerHTML = `${t.hh}<span class="colon">:</span>${t.mm}`;
   }, 15000);
 
-  let d;
-  try { d = await rpc('app_dashboard'); }
+  let d, notices = [];
+  try { [d, notices] = await Promise.all([rpc('app_dashboard'), rpc('app_notice_list', { p_scope: 'current' }).catch(() => [])]); }
   catch (err) { el.querySelector('#dashBody').innerHTML = `<div class="alert error">${esc(friendlyError(err))}</div>`; return; }
   if (!document.body.contains(el)) return;
 
@@ -295,8 +298,11 @@ async function viewDashboard(el) {
   const urgent = d.attention.filter((i) => i.priority === 'urgent').length;
 
   // One line that says what matters most right now.
+  const unread = notices.filter((n) => !n.read_by_me);
+  const unreadImportant = unread.find((n) => n.important);
   let line;
-  if (h && !h.is_mine && !h.acknowledged_by_me) line = `${esc(h.author_name)} left a handover. Read it before you start.`;
+  if (unreadImportant) line = `New important notice: <b>${esc(unreadImportant.title)}</b>`;
+  else if (h && !h.is_mine && !h.acknowledged_by_me) line = `${esc(h.author_name)} left a handover. Read it before you start.`;
   else if (flagged || urgent) line = `${flagged + urgent} maintenance ${flagged + urgent === 1 ? 'issue needs' : 'issues need'} attention today.`;
   else if (d.my_actions) line = `You have ${d.my_actions} open ${d.my_actions === 1 ? 'action' : 'actions'} assigned to you.`;
   else line = 'Nothing waiting on you. Have a good shift.';
@@ -363,7 +369,25 @@ async function viewDashboard(el) {
       </div>
     </div>`;
 
+  const isMgr = ['admin', 'duty_manager'].includes(state.me.role);
+  const read = notices.filter((n) => n.read_by_me);
+  const noticePanel = `
+    <div class="panel">
+      <div class="panel-head"><h2>Notice board</h2><a href="#/notices">All notices</a></div>
+      <div class="panel-body">
+        ${read.length ? `<ul class="notice-mini">${read.slice(0, 4).map((n) => `
+          <li><a href="#/notices">${n.pinned ? '📌 ' : ''}${esc(n.title)}</a><span class="muted">${ukDate(n.created_at)}</span></li>`).join('')}</ul>`
+          : `<p class="muted" style="margin-top:0">${unread.length ? 'New notices are shown at the top of the page.' : 'No current notices.'}</p>`}
+        ${isMgr ? '<a class="btn small secondary" href="#/notices/new">Post a notice</a>' : ''}
+      </div>
+    </div>`;
+
   el.querySelector('#dashBody').innerHTML = `
+    ${unread.length ? `
+      <section class="new-notices" aria-label="New notices">
+        <h2>${unread.length === 1 ? 'New notice' : `${unread.length} new notices`}</h2>
+        <div class="notice-list">${unread.map((n) => noticeCard(n, state.me, { compact: true })).join('')}</div>
+      </section>` : ''}
     <div class="pulse">
       ${stat('#/maintenance', flagged, flagged === 1 ? 'Flagged issue' : 'Flagged issues', 'hot')}
       ${stat('#/maintenance', d.open_issues, d.open_issues === 1 ? 'Open maintenance issue' : 'Open maintenance issues')}
@@ -372,8 +396,9 @@ async function viewDashboard(el) {
     </div>
     <div class="dash-cols">
       <div>${handoverPanel}${attentionPanel}</div>
-      <div>${clubPanel}${crewPanel}</div>
+      <div>${clubPanel}${noticePanel}${crewPanel}</div>
     </div>`;
+  bindNoticeCards(el.querySelector('#dashBody'), unread, () => viewDashboard(el));
 }
 
 function viewAccount(el) {

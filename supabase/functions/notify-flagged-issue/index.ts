@@ -62,7 +62,9 @@ Deno.serve(async (req) => {
       if (msg.includes("not_found")) return json({ error: "Issue not found" }, 404);
       return json({ error: "Could not load the issue", detail: msg }, 500);
     }
-    const { caller_name, issue, recipients } = p.body as { caller_name: string; issue: any; recipients: string[] };
+    const { caller_name, issue, recipients, photos = [] } = p.body as {
+      caller_name: string; issue: any; recipients: string[]; photos?: { mime: string; data: string }[];
+    };
     const log = (to: string[], success: boolean, detail: string) =>
       rpc("app_flag_email_log", { p_token: token, p_issue: issue_id, p_recipients: to, p_success: success, p_detail: detail });
 
@@ -100,6 +102,7 @@ Deno.serve(async (req) => {
             ${issue.flag_reason ? row("Why flagged", esc(issue.flag_reason)) : ""}
             ${issue.description ? row("Details", esc(issue.description).replace(/\n/g, "<br>")) : ""}
             ${row("Reported by", esc(issue.reporter_name ?? ""))}
+            ${photos.length ? row("Photos", `${photos.length} attached`) : ""}
           </table>
           ${link ? `<p style="margin:22px 0 4px"><a href="${link}" style="background:#1f6f8b;color:#fff;padding:11px 18px;border-radius:8px;text-decoration:none;font-weight:bold">Open the issue</a></p>` : ""}
         </div>
@@ -108,7 +111,13 @@ Deno.serve(async (req) => {
     const res = await fetch("https://api.resend.com/emails", {
       method: "POST",
       headers: { Authorization: `Bearer ${Deno.env.get("RESEND_API_KEY")}`, "Content-Type": "application/json" },
-      body: JSON.stringify({ from: Deno.env.get("EMAIL_FROM"), to: recipients, subject, html }),
+      body: JSON.stringify({
+        from: Deno.env.get("EMAIL_FROM"), to: recipients, subject, html,
+        attachments: photos.map((ph, n) => ({
+          filename: `photo-${n + 1}.${ph.mime === "image/png" ? "png" : ph.mime === "image/webp" ? "webp" : "jpg"}`,
+          content: ph.data,
+        })),
+      }),
     });
     const detail = await res.text();
     await log(recipients, res.ok, detail);

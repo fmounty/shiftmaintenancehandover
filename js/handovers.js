@@ -1,7 +1,7 @@
 // Step 2 – shift handovers: list, write/edit, read and acknowledge, open actions.
 
-import { rpc } from './supabase.js?v=13';
-import { esc, toast, friendlyError, ukDate, ukTime, ukDateTime, PRIORITY_LABELS, priorityBadge } from './utils.js?v=13';
+import { rpc } from './supabase.js?v=14';
+import { esc, toast, friendlyError, ukDate, ukTime, ukDateTime, PRIORITY_LABELS, priorityBadge } from './utils.js?v=14';
 
 const NEED_TO_KNOW = [
   ['member_incidents', 'Member incidents', 'Complaints, accidents, behaviour, anything involving a member'],
@@ -147,6 +147,10 @@ async function detailView(el, me, id) {
   const filled = NEED_TO_KNOW.filter(([key]) => (h[key] || '').trim());
 
   el.innerHTML = `
+    <div class="print-only print-head">
+      <div><b>Management Hub</b>, David Lloyd Newbury</div>
+      <div>Shift handover</div>
+    </div>
     <p class="crumb"><a href="#/handovers">Handovers</a></p>
     <div class="page-head">
       <div>
@@ -156,7 +160,10 @@ async function detailView(el, me, id) {
           Saved ${ukDateTime(h.created_at)}${h.edited ? `, edited ${ukDateTime(h.updated_at)}` : ''}.
         </p>
       </div>
-      ${h.can_edit ? `<a class="btn secondary" href="#/handovers/${h.id}/edit">Edit</a>` : ''}
+      <div class="row no-print">
+        <button class="btn secondary" id="printBtn" type="button">Print or save as PDF</button>
+        ${h.can_edit ? `<a class="btn secondary" href="#/handovers/${h.id}/edit">Edit</a>` : ''}
+      </div>
     </div>
 
     ${needsAck ? `
@@ -213,6 +220,14 @@ async function detailView(el, me, id) {
     </div>`;
 
   const reload = () => detailView(el, me, id);
+  el.querySelector('#printBtn').onclick = () => {
+    const stamp = new Intl.DateTimeFormat('en-GB', { timeZone: 'Europe/London', dateStyle: 'short', timeStyle: 'short' }).format(new Date());
+    document.body.dataset.printFooter = `Printed ${stamp} by ${me.full_name || me.username}`;
+    const old = document.title;
+    document.title = `Handover ${ukDate(h.shift_date).replace(/\//g, '-')} ${h.author_name}`; // becomes the PDF file name
+    window.print();
+    setTimeout(() => { document.title = old; }, 1000);
+  };
   el.querySelector('#ackBtn')?.addEventListener('click', async (e) => {
     e.target.disabled = true;
     try { await rpc('app_handover_acknowledge', { p_id: h.id }); toast('Thanks, marked as read.'); reload(); }

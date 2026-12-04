@@ -1,7 +1,8 @@
 // Step 3 – maintenance log: report, track Open → In Progress → Resolved, comment, flag (emails managers).
 
-import { rpc, notifyFlaggedIssue } from './supabase.js?v=13';
-import { esc, toast, friendlyError, ukDate, ukDateTime, AREA_LABELS, PRIORITY_LABELS, STATUS_LABELS, priorityBadge } from './utils.js?v=13';
+import { rpc, notifyFlaggedIssue } from './supabase.js?v=14';
+import { photoPicker, uploadPhoto, preparePhoto, openViewer, thumbsHtml, MAX_PHOTOS } from './photos.js?v=14';
+import { esc, toast, friendlyError, ukDate, ukDateTime, AREA_LABELS, PRIORITY_LABELS, STATUS_LABELS, priorityBadge } from './utils.js?v=14';
 
 const FILTERS = [['open', 'Open'], ['flagged', 'Flagged'], ['resolved', 'Resolved'], ['all', 'All']];
 const STEPS = ['open', 'in_progress', 'resolved'];
@@ -81,6 +82,7 @@ async function listView(el, me, { area }) {
             ${i.location ? `<span>${esc(i.location)}</span>` : ''}
             <span>${i.status === 'resolved' ? `Fixed ${ukDate(i.resolved_at)}` : `Reported ${ago(i.created_at)} by ${esc(i.reporter_name)}`}</span>
             ${i.comment_count ? `<span>${i.comment_count} ${i.comment_count === 1 ? 'comment' : 'comments'}</span>` : ''}
+            ${i.photo_count ? `<span>${i.photo_count} ${i.photo_count === 1 ? 'photo' : 'photos'}</span>` : ''}
           </div>
         </div>
       </a>`).join('')}</div>`;
@@ -142,6 +144,18 @@ async function detailView(el, me, id) {
           <div class="panel-body ho-body"><p>${esc(i.description) || '<span class="muted">No extra details.</span>'}</p></div>
         </div>
 
+        <div class="panel">
+          <div class="panel-head"><h2>Photos</h2><span class="muted">${i.photos.length ? `${i.photos.length} of ${MAX_PHOTOS}` : ''}</span></div>
+          <div class="panel-body">
+            ${i.photos.length ? `<div class="photo-grid">${thumbsHtml(i.photos)}</div>` : '<p class="muted" style="margin-top:0">No photos yet. A quick picture helps whoever fixes it.</p>'}
+            ${i.photos.length < MAX_PHOTOS ? `
+              <label class="btn secondary small photo-add">
+                <input type="file" accept="image/*" multiple hidden id="addPhotos">
+                <span>Add photos</span>
+              </label>` : ''}
+          </div>
+        </div>
+
         ${!i.flagged && i.status !== 'resolved' ? `
           <div class="panel">
             <div class="panel-head"><h2>Flag this issue</h2></div>
@@ -180,6 +194,28 @@ async function detailView(el, me, id) {
           </div>` : ''}
       </div>
     </div>`;
+
+  el.querySelectorAll('.photo-open').forEach((b) => b.onclick = () => {
+    const p = i.photos.find((x) => x.id === b.closest('.photo').dataset.id);
+    openViewer(p, i.photos);
+  });
+  el.querySelectorAll('.photo .photo-del').forEach((b) => b.onclick = async () => {
+    if (!confirm('Delete this photo?')) return;
+    try { await rpc('app_issue_photo_delete', { p_id: b.closest('.photo').dataset.id }); toast('Photo deleted.'); reload(); }
+    catch (err) { toast(friendlyError(err), 'error'); }
+  });
+  el.querySelector('#addPhotos')?.addEventListener('change', async (e) => {
+    const files = [...e.target.files].slice(0, MAX_PHOTOS - i.photos.length);
+    const label = e.target.closest('label').querySelector('span');
+    let added = 0;
+    for (const [n, f] of files.entries()) {
+      label.textContent = `Uploading ${n + 1} of ${files.length}…`;
+      try { await uploadPhoto(i.id, await preparePhoto(f)); added++; }
+      catch (err) { toast(friendlyError(err), 'error'); }
+    }
+    if (added) { toast(added === 1 ? 'Photo added.' : `${added} photos added.`); reload(); }
+    else label.textContent = 'Add photos';
+  });
 
   el.querySelectorAll('.steps button[data-s]').forEach((b) => b.onclick = async () => {
     try {
@@ -231,6 +267,7 @@ function timelineItem(c) {
     case 'edited': what = `<b>${who}</b> edited the details`; break;
     case 'flag': what = `<b>${who}</b> flagged this`; break;
     case 'unflag': what = `<b>${who}</b> removed the flag`; break;
+    case 'photo': what = `<b>${who}</b> added a photo`; break;
     case 'status': {
       const [s, ...note] = c.body.split('\n');
       what = `<b>${who}</b> moved it to ${STATUS_LABELS[s] || esc(s)}${note.length ? `<p>${esc(note.join('\n'))}</p>` : ''}`;
@@ -276,6 +313,10 @@ async function formView(el, me, id) {
       </div></div>
 
       ${!id ? `
+        <div class="panel">
+          <div class="panel-head"><h2>Photos <span class="muted" style="font-weight:400">(optional)</span></h2></div>
+          <div class="panel-body" id="picker"></div>
+        </div>
         <div class="panel flag-panel"><div class="panel-body">
           <label class="check"><input type="checkbox" id="flag"> <span><b>Flag this and email managers now</b><br>
             <span class="muted">For anything that affects safety, closes an area or needs fixing today.</span></span></label>
@@ -291,6 +332,7 @@ async function formView(el, me, id) {
       </div>
     </form>`;
 
+  const picker = id ? null : photoPicker(el.querySelector('#picker'));
   const flag = el.querySelector('#flag');
   flag?.addEventListener('change', () => {
     el.querySelector('#flagReasonWrap').hidden = !flag.checked;
@@ -310,6 +352,11 @@ async function formView(el, me, id) {
         p_priority: el.querySelector('input[name=priority]:checked').value,
         p_flag: flagged, p_flag_reason: flagged ? el.querySelector('#flagReason').value : '',
       });
+      const photos = picker?.photos ?? [];
+      for (const [n, ph] of photos.entries()) {
+        btn.textContent = `Uploading photo ${n + 1} of ${photos.length}…`;
+        try { await uploadPhoto(newId, ph); } catch (err) { toast(`A photo didn't upload: ${friendlyError(err)}`, 'error'); }
+      }
       if (flagged) await flagAndEmail(newId);
       else toast(id ? 'Changes saved.' : 'Issue reported.');
       location.hash = `#/maintenance/${newId}`;
