@@ -577,3 +577,22 @@ table.list select { min-height: 2.4rem; padding-top: .35rem; padding-bottom: .35
   @keyframes toast-in { from { opacity: 0; transform: translate(-50%, 14px); } to { opacity: 1; transform: translate(-50%, 0); } }
   @keyframes settle { from { opacity: 0; transform: translateY(-6px); } to { opacity: 1; transform: none; } }
 }
+
+/* ---------- Home-screen app on iPhone: keep clear of the notch and home bar ---------- */
+.topbar {
+  padding-top: calc(.7rem + env(safe-area-inset-top));
+  padding-left: calc(1.25rem + env(safe-area-inset-left));
+  padding-right: calc(1.25rem + env(safe-area-inset-right));
+}
+.auth-page { padding-top: max(1rem, env(safe-area-inset-top)); padding-bottom: max(1rem, env(safe-area-inset-bottom)); }
+.form-foot { padding-bottom: calc(.9rem + env(safe-area-inset-bottom)); }
+#toast { bottom: calc(1rem + env(safe-area-inset-bottom)); }
+@media (max-width: 760px) {
+  .topbar {
+    padding-top: calc(.6rem + env(safe-area-inset-top));
+    padding-left: calc(.9rem + env(safe-area-inset-left));
+    padding-right: calc(.9rem + env(safe-area-inset-right));
+  }
+  .sidenav { top: calc(56px + env(safe-area-inset-top)); padding-bottom: calc(1.25rem + env(safe-area-inset-bottom)); }
+  main { padding-left: calc(1rem + env(safe-area-inset-left)); padding-right: calc(1rem + env(safe-area-inset-right)); padding-bottom: calc(1rem + env(safe-area-inset-bottom)); }
+}
