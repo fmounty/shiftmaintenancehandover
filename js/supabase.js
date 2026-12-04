@@ -3,7 +3,7 @@
 // with the session token. Tables can't be read directly with the public key.
 
 import { createClient } from 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/+esm';
-import { SUPABASE_URL, SUPABASE_ANON_KEY } from './config.js?v=5';
+import { SUPABASE_URL, SUPABASE_ANON_KEY } from './config.js?v=6';
 
 export const supabase = createClient(SUPABASE_URL, SUPABASE_ANON_KEY, {
   auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false },
@@ -38,11 +38,20 @@ export async function rpc(name, params = {}, { auth = true } = {}) {
   return data;
 }
 
-// Call the flagged-issue email function (used from Step 3).
+// Ask the email function to send the flagged-issue alert.
+// Resolves to { ok: true, sentTo: [...] } or { ok: false, reason: '...' } – never throws.
 export async function notifyFlaggedIssue(issueId) {
-  const { data, error } = await supabase.functions.invoke('notify-flagged-issue', {
-    body: { token: getToken(), issue_id: issueId },
-  });
-  if (error) throw error;
-  return data;
+  try {
+    const { data, error } = await supabase.functions.invoke('notify-flagged-issue', {
+      body: { token: getToken(), issue_id: issueId },
+    });
+    if (error) {
+      let reason = error.message;
+      try { const body = await error.context.json(); reason = body.error || reason; } catch { /* keep message */ }
+      return { ok: false, reason };
+    }
+    return { ok: true, sentTo: data?.sent_to ?? [] };
+  } catch (e) {
+    return { ok: false, reason: e.message };
+  }
 }

@@ -2,10 +2,11 @@
 // Step 1: username + password logins, roles, app layout, team admin and email recipients.
 // Handovers, maintenance and the dashboard are filled in by later steps.
 
-import { rpc, getToken, setToken, isConfigured } from './supabase.js?v=5';
-import { APP_NAME, SITE_NAME } from './config.js?v=5';
-import { viewHandovers } from './handovers.js?v=5';
-import { esc, toast, friendlyError, ukDate, ukTime, ukDateTime, ROLE_LABELS, AREA_LABELS, PRIORITY_LABELS } from './utils.js?v=5';
+import { rpc, getToken, setToken, isConfigured } from './supabase.js?v=6';
+import { APP_NAME, SITE_NAME } from './config.js?v=6';
+import { viewHandovers } from './handovers.js?v=6';
+import { viewMaintenance } from './maintenance.js?v=6';
+import { esc, toast, friendlyError, ukDate, ukTime, ukDateTime, ROLE_LABELS, AREA_LABELS, PRIORITY_LABELS } from './utils.js?v=6';
 
 const app = document.getElementById('app');
 const state = { me: null };
@@ -48,7 +49,7 @@ const isAdmin = () => state.me?.role === 'admin';
 const routes = {
   '/': { title: 'Dashboard', view: viewDashboard },
   '/handovers': { title: 'Handovers', view: (el, rest) => viewHandovers(el, rest, state.me) },
-  '/maintenance': { title: 'Maintenance', view: comingSoon('Maintenance log and flagging', 'Step 3') },
+  '/maintenance': { title: 'Maintenance', view: (el, rest) => viewMaintenance(el, rest, state.me) },
   '/history': { title: 'History', view: comingSoon('History and search', 'Step 4') },
   '/account': { title: 'My account', view: viewAccount },
   '/admin/team': { title: 'Team', view: viewTeam, admin: true },
@@ -267,7 +268,7 @@ async function viewDashboard(el) {
           <p id="heroLine">Checking what's happened since the last shift…</p>
           <div class="hero-actions">
             <a class="btn" href="#/handovers/new">Write handover</a>
-            <a class="btn secondary" href="#/maintenance">Report an issue</a>
+            <a class="btn secondary" href="#/maintenance/new">Report an issue</a>
           </div>
         </div>
       </div>
@@ -347,7 +348,7 @@ async function viewDashboard(el) {
       <div class="panel-body">
         <div class="club">${Object.entries(AREA_LABELS).map(([key, label]) => {
           const n = counts[key] || 0;
-          return `<a class="area ${n >= 3 ? 'busy' : n ? 'has' : ''}" href="#/maintenance">${esc(label)}<em>${n}</em></a>`;
+          return `<a class="area ${n >= 3 ? 'busy' : n ? 'has' : ''}" href="#/maintenance/area/${key}">${esc(label)}<em>${n}</em></a>`;
         }).join('')}</div>
       </div>
     </div>`;

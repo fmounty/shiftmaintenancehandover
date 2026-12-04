@@ -1,0 +1,319 @@
+// Step 3 – maintenance log: report, track Open → In Progress → Resolved, comment, flag (emails managers).
+
+import { rpc, notifyFlaggedIssue } from './supabase.js?v=6';
+import { esc, toast, friendlyError, ukDate, ukDateTime, AREA_LABELS, PRIORITY_LABELS, STATUS_LABELS, priorityBadge } from './utils.js?v=6';
+
+const FILTERS = [['open', 'Open'], ['flagged', 'Flagged'], ['resolved', 'Resolved'], ['all', 'All']];
+const STEPS = ['open', 'in_progress', 'resolved'];
+
+function ago(iso) {
+  const days = Math.floor((Date.now() - new Date(iso)) / 86400000);
+  if (days < 1) {
+    const hours = Math.floor((Date.now() - new Date(iso)) / 3600000);
+    return hours < 1 ? 'just now' : `${hours} ${hours === 1 ? 'hour' : 'hours'} ago`;
+  }
+  return `${days} ${days === 1 ? 'day' : 'days'} ago`;
+}
+
+function statusPill(s) {
+  return `<span class="pill ${s}">${STATUS_LABELS[s]}</span>`;
+}
+
+// Flag, then send the email, and tell the person exactly what happened.
+async function flagAndEmail(id) {
+  const res = await notifyFlaggedIssue(id);
+  if (res.ok) toast(`Flagged. Email sent to ${res.sentTo.length} ${res.sentTo.length === 1 ? 'person' : 'people'}.`);
+  else toast(`Flagged, but the email didn't send: ${res.reason}`, 'error');
+}
+
+export function viewMaintenance(el, rest, me) {
+  const [first, second] = rest;
+  if (!first) return listView(el, me, {});
+  if (first === 'area') return listView(el, me, { area: second });
+  if (first === 'new') return formView(el, me, null);
+  if (second === 'edit') return formView(el, me, first);
+  return detailView(el, me, first);
+}
+
+function errorBox(el, err) {
+  el.innerHTML = `<div class="alert error">${esc(friendlyError(err))}</div><p><a href="#/maintenance">Back to the maintenance log</a></p>`;
+}
+
+// ---------------------------------------------------------------- List
+async function listView(el, me, { area }) {
+  const state = { filter: 'open', area: AREA_LABELS[area] ? area : '' };
+
+  el.innerHTML = `
+    <div class="page-head">
+      <h1>Maintenance log</h1>
+      <a class="btn" href="#/maintenance/new">Report an issue</a>
+    </div>
+    <div class="filters">
+      <div class="chips" role="group" aria-label="Show">
+        ${FILTERS.map(([v, l]) => `<button type="button" class="chip" data-f="${v}" aria-pressed="${v === state.filter}">${l}</button>`).join('')}
+      </div>
+      <select id="areaFilter" aria-label="Area">
+        <option value="">All areas</option>
+        ${Object.entries(AREA_LABELS).map(([v, l]) => `<option value="${v}" ${v === state.area ? 'selected' : ''}>${l}</option>`).join('')}
+      </select>
+    </div>
+    <div id="issues"><p class="muted">Loading…</p></div>`;
+
+  const box = el.querySelector('#issues');
+  async function load() {
+    el.querySelectorAll('.chip').forEach((c) => c.setAttribute('aria-pressed', c.dataset.f === state.filter));
+    box.innerHTML = '<p class="muted">Loading…</p>';
+    let list;
+    try { list = await rpc('app_issue_list', { p_filter: state.filter, p_area: state.area || null }); } catch (err) { return errorBox(box, err); }
+    if (!list.length) {
+      const where = state.area ? ` in ${AREA_LABELS[state.area]}` : '';
+      box.innerHTML = state.filter === 'open' || state.filter === 'flagged'
+        ? `<div class="all-clear">✓ No ${state.filter === 'flagged' ? 'flagged' : 'open'} issues${where}.</div>`
+        : `<div class="empty"><p>Nothing here yet${where}.</p></div>`;
+      return;
+    }
+    box.innerHTML = `<div class="issue-list">${list.map((i) => `
+      <a class="issue ${i.flagged ? 'flagged' : ''} ${i.status}" href="#/maintenance/${i.id}">
+        <div class="issue-area">${esc(AREA_LABELS[i.area])}</div>
+        <div class="issue-main">
+          <div class="issue-title">${i.flagged ? '<span class="flag-mark" title="Flagged">⚑</span>' : ''}${esc(i.title)}</div>
+          <div class="issue-meta">
+            ${statusPill(i.status)} ${priorityBadge(i.priority)}
+            ${i.location ? `<span>${esc(i.location)}</span>` : ''}
+            <span>${i.status === 'resolved' ? `Fixed ${ukDate(i.resolved_at)}` : `Reported ${ago(i.created_at)} by ${esc(i.reporter_name)}`}</span>
+            ${i.comment_count ? `<span>${i.comment_count} ${i.comment_count === 1 ? 'comment' : 'comments'}</span>` : ''}
+          </div>
+        </div>
+      </a>`).join('')}</div>`;
+  }
+
+  el.querySelectorAll('.chip').forEach((c) => c.onclick = () => { state.filter = c.dataset.f; load(); });
+  el.querySelector('#areaFilter').onchange = (e) => { state.area = e.target.value; load(); };
+  load();
+}
+
+// ---------------------------------------------------------------- Detail
+async function detailView(el, me, id) {
+  el.innerHTML = '<p class="muted">Loading…</p>';
+  let i;
+  try { i = await rpc('app_issue_get', { p_id: id }); } catch (err) { return errorBox(el, err); }
+  const reload = () => detailView(el, me, id);
+  const stepIdx = STEPS.indexOf(i.status);
+
+  el.innerHTML = `
+    <p class="crumb"><a href="#/maintenance">Maintenance log</a></p>
+    <div class="page-head">
+      <div>
+        <div class="muted">${esc(AREA_LABELS[i.area])}${i.location ? `, ${esc(i.location)}` : ''}</div>
+        <h1>${esc(i.title)}</h1>
+        <div class="issue-meta">${priorityBadge(i.priority)} <span>Reported by ${esc(i.reporter_name)} ${ukDateTime(i.created_at)}</span></div>
+      </div>
+      <div class="row">
+        ${i.can_edit ? `<a class="btn secondary" href="#/maintenance/${i.id}/edit">Edit</a>` : ''}
+        ${i.can_delete ? '<button class="btn secondary" id="delBtn">Delete</button>' : ''}
+      </div>
+    </div>
+
+    ${i.flagged ? `
+      <div class="flag-bar">
+        <div><strong>⚑ Flagged by ${esc(i.flagger_name || 'someone')}</strong> ${ukDateTime(i.flagged_at)}${i.flag_reason ? `<div>${esc(i.flag_reason)}</div>` : ''}</div>
+        <div class="row">
+          <button class="btn small secondary" id="resendBtn">Send the email again</button>
+          <button class="btn small secondary" id="unflagBtn">Remove flag</button>
+        </div>
+      </div>` : ''}
+
+    <div class="dash-cols">
+      <div>
+        <div class="panel">
+          <div class="panel-head"><h2>Progress</h2></div>
+          <div class="panel-body">
+            <ol class="steps">
+              ${STEPS.map((s, n) => `<li class="${n < stepIdx ? 'past' : n === stepIdx ? 'now' : ''}">
+                <button type="button" data-s="${s}" ${n === stepIdx ? 'disabled aria-current="step"' : ''}>${STATUS_LABELS[s]}</button></li>`).join('')}
+            </ol>
+            <label for="statusNote" class="sr-only">Note with the status change</label>
+            <input id="statusNote" placeholder="Optional note with the change, e.g. contractor booked for Tuesday">
+            ${i.status === 'resolved' ? `<p class="muted" style="margin:.75rem 0 0">Fixed ${ukDateTime(i.resolved_at)}.</p>` : ''}
+          </div>
+        </div>
+
+        <div class="panel">
+          <div class="panel-head"><h2>Details</h2></div>
+          <div class="panel-body ho-body"><p>${esc(i.description) || '<span class="muted">No extra details.</span>'}</p></div>
+        </div>
+
+        ${!i.flagged && i.status !== 'resolved' ? `
+          <div class="panel">
+            <div class="panel-head"><h2>Flag this issue</h2></div>
+            <div class="panel-body">
+              <p class="muted" style="margin-top:0">Flagging emails the managers on the alert list straight away. Use it for anything that affects safety, closes an area or needs fixing today.</p>
+              <form id="flagForm" class="row">
+                <input id="flagReason" placeholder="Why it needs attention" style="flex:1;min-width:14rem">
+                <button class="btn danger" type="submit">Flag and email managers</button>
+              </form>
+            </div>
+          </div>` : ''}
+      </div>
+
+      <div>
+        <div class="panel">
+          <div class="panel-head"><h2>Updates</h2></div>
+          <div class="panel-body">
+            <ol class="timeline">${i.timeline.map(timelineItem).join('')}</ol>
+            <form id="commentForm" class="comment-form">
+              <label for="comment">Add an update</label>
+              <textarea id="comment" rows="2" required placeholder="What's happened, who's been called, what's next"></textarea>
+              <p><button class="btn" type="submit">Post update</button></p>
+            </form>
+          </div>
+        </div>
+
+        ${i.emails ? `
+          <div class="panel">
+            <div class="panel-head"><h2>Email alerts</h2></div>
+            <div class="panel-body">
+              ${i.emails.length ? `<ul class="readers">${i.emails.map((m) => `<li>
+                <span>${m.success ? `Sent to ${esc(m.recipients.join(', '))}` : `<span style="color:var(--rope)">Not sent</span> ${esc(m.detail || '')}`}</span>
+                <span class="muted">${ukDateTime(m.sent_at)}</span></li>`).join('')}</ul>`
+                : '<p class="muted">No alerts sent for this issue.</p>'}
+            </div>
+          </div>` : ''}
+      </div>
+    </div>`;
+
+  el.querySelectorAll('.steps button[data-s]').forEach((b) => b.onclick = async () => {
+    try {
+      await rpc('app_issue_set_status', { p_id: i.id, p_status: b.dataset.s, p_note: el.querySelector('#statusNote').value });
+      toast(b.dataset.s === 'resolved' ? 'Marked as resolved.' : `Moved to ${STATUS_LABELS[b.dataset.s]}.`);
+      reload();
+    } catch (err) { toast(friendlyError(err), 'error'); }
+  });
+
+  el.querySelector('#flagForm')?.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    e.target.querySelector('button').disabled = true;
+    try {
+      await rpc('app_issue_flag', { p_id: i.id, p_flag: true, p_reason: el.querySelector('#flagReason').value });
+      await flagAndEmail(i.id);
+      reload();
+    } catch (err) { e.target.querySelector('button').disabled = false; toast(friendlyError(err), 'error'); }
+  });
+
+  el.querySelector('#unflagBtn')?.addEventListener('click', async () => {
+    try { await rpc('app_issue_flag', { p_id: i.id, p_flag: false, p_reason: '' }); toast('Flag removed.'); reload(); }
+    catch (err) { toast(friendlyError(err), 'error'); }
+  });
+
+  el.querySelector('#resendBtn')?.addEventListener('click', async (e) => {
+    e.target.disabled = true;
+    await flagAndEmail(i.id);
+    reload();
+  });
+
+  el.querySelector('#delBtn')?.addEventListener('click', async () => {
+    if (!confirm(`Delete "${i.title}"? This removes the issue and all its updates. To close a fixed issue, mark it as Resolved instead.`)) return;
+    try { await rpc('app_issue_delete', { p_id: i.id }); toast('Issue deleted.'); location.hash = '#/maintenance'; }
+    catch (err) { toast(friendlyError(err), 'error'); }
+  });
+
+  el.querySelector('#commentForm').onsubmit = async (e) => {
+    e.preventDefault();
+    try { await rpc('app_issue_comment', { p_id: i.id, p_body: el.querySelector('#comment').value }); toast('Update posted.'); reload(); }
+    catch (err) { toast(friendlyError(err), 'error'); }
+  };
+}
+
+function timelineItem(c) {
+  const who = esc(c.author_name || 'Someone');
+  let what;
+  switch (c.kind) {
+    case 'created': what = `<b>${who}</b> reported this`; break;
+    case 'edited': what = `<b>${who}</b> edited the details`; break;
+    case 'flag': what = `<b>${who}</b> flagged this`; break;
+    case 'unflag': what = `<b>${who}</b> removed the flag`; break;
+    case 'status': {
+      const [s, ...note] = c.body.split('\n');
+      what = `<b>${who}</b> moved it to ${STATUS_LABELS[s] || esc(s)}${note.length ? `<p>${esc(note.join('\n'))}</p>` : ''}`;
+      return `<li class="tl-${c.kind} tl-${s}"><div>${what}</div><time>${ukDateTime(c.created_at)}</time></li>`;
+    }
+    default: what = `<b>${who}</b><p>${esc(c.body)}</p>`;
+  }
+  const extra = c.kind === 'flag' && c.body ? `<p>${esc(c.body)}</p>` : '';
+  return `<li class="tl-${c.kind}"><div>${what}${extra}</div><time>${ukDateTime(c.created_at)}</time></li>`;
+}
+
+// ---------------------------------------------------------------- Report / edit
+async function formView(el, me, id) {
+  el.innerHTML = '<p class="muted">Loading…</p>';
+  let i = null;
+  if (id) {
+    try { i = await rpc('app_issue_get', { p_id: id }); } catch (err) { return errorBox(el, err); }
+    if (!i.can_edit) return errorBox(el, new Error('forbidden'));
+  }
+  const v = i || { area: '', priority: 'medium' };
+
+  el.innerHTML = `
+    <p class="crumb"><a href="${id ? `#/maintenance/${id}` : '#/maintenance'}">${id ? 'Back to issue' : 'Maintenance log'}</a></p>
+    <h1>${id ? 'Edit issue' : 'Report an issue'}</h1>
+    <form id="issueForm" class="ho-form">
+      <div class="panel"><div class="panel-body">
+        <fieldset class="area-pick">
+          <legend>Where is it?</legend>
+          ${Object.entries(AREA_LABELS).map(([k, l]) => `
+            <label><input type="radio" name="area" value="${k}" ${v.area === k ? 'checked' : ''} required><span>${l}</span></label>`).join('')}
+        </fieldset>
+        <label for="location">Exact spot <span class="muted">(optional)</span></label>
+        <input id="location" value="${esc(v.location || '')}" placeholder="e.g. Treadmill 4, ladies' changing shower 2">
+        <label for="title">What's wrong?</label>
+        <input id="title" required maxlength="140" value="${esc(v.title || '')}" placeholder="e.g. Belt slipping when running fast">
+        <label for="description">More detail <span class="muted">(optional)</span></label>
+        <textarea id="description" rows="4" placeholder="When it started, whether it's taped off or out of use, anything already tried">${esc(v.description || '')}</textarea>
+        <fieldset class="seg">
+          <legend>How urgent?</legend>
+          ${Object.entries(PRIORITY_LABELS).map(([k, l]) => `
+            <label class="p-${k}"><input type="radio" name="priority" value="${k}" ${v.priority === k ? 'checked' : ''}><span>${l}</span></label>`).join('')}
+        </fieldset>
+      </div></div>
+
+      ${!id ? `
+        <div class="panel flag-panel"><div class="panel-body">
+          <label class="check"><input type="checkbox" id="flag"> <span><b>Flag this and email managers now</b><br>
+            <span class="muted">For anything that affects safety, closes an area or needs fixing today.</span></span></label>
+          <div id="flagReasonWrap" hidden>
+            <label for="flagReason">Why it needs attention</label>
+            <input id="flagReason" placeholder="e.g. Member trip hazard, area closed">
+          </div>
+        </div></div>` : ''}
+
+      <div class="form-foot">
+        <button class="btn" type="submit" id="saveBtn">${id ? 'Save changes' : 'Report issue'}</button>
+        <a class="btn secondary" href="${id ? `#/maintenance/${id}` : '#/maintenance'}">Cancel</a>
+      </div>
+    </form>`;
+
+  const flag = el.querySelector('#flag');
+  flag?.addEventListener('change', () => {
+    el.querySelector('#flagReasonWrap').hidden = !flag.checked;
+    el.querySelector('#saveBtn').textContent = flag.checked ? 'Report and flag' : 'Report issue';
+  });
+
+  el.querySelector('#issueForm').onsubmit = async (e) => {
+    e.preventDefault();
+    const btn = el.querySelector('#saveBtn');
+    btn.disabled = true;
+    const flagged = !!flag?.checked;
+    try {
+      const newId = await rpc('app_issue_save', {
+        p_id: id, p_area: el.querySelector('input[name=area]:checked').value,
+        p_location: el.querySelector('#location').value, p_title: el.querySelector('#title').value,
+        p_description: el.querySelector('#description').value,
+        p_priority: el.querySelector('input[name=priority]:checked').value,
+        p_flag: flagged, p_flag_reason: flagged ? el.querySelector('#flagReason').value : '',
+      });
+      if (flagged) await flagAndEmail(newId);
+      else toast(id ? 'Changes saved.' : 'Issue reported.');
+      location.hash = `#/maintenance/${newId}`;
+    } catch (err) { btn.disabled = false; toast(friendlyError(err), 'error'); }
+  };
+}
