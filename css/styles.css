@@ -421,3 +421,17 @@ mark { background: #c9eef3; color: inherit; border-radius: 3px; padding: 0 .1em;
 .activity .act time { color: var(--muted); font-variant-numeric: tabular-nums; }
 .activity .act-delete b + * { color: var(--rope); }
 .activity a { font-weight: 700; }
+
+/* ---------- Dropdowns: one consistent look everywhere ---------- */
+input:not([type=checkbox]):not([type=radio]), select { height: 2.9rem; line-height: 1.2; }
+select {
+  -webkit-appearance: none; appearance: none;
+  padding-right: 2.6rem; cursor: pointer; text-overflow: ellipsis;
+  background-color: #fff;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8' viewBox='0 0 12 8'%3E%3Cpath d='M1 1.5l5 5 5-5' fill='none' stroke='%231f6f8b' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
+  background-repeat: no-repeat; background-position: right .95rem center; background-size: 12px 8px;
+}
+select:hover { border-color: #b9cdd5; }
+select:disabled { cursor: default; background-color: var(--tile); opacity: .75; }
+select::-ms-expand { display: none; }
+table.list select { min-height: 2.4rem; padding-top: .35rem; padding-bottom: .35rem; }
