@@ -399,3 +399,25 @@ legend { font-weight: 700; margin: .8rem 0 .4rem; padding: 0; }
 .flag-panel { border-color: #f3a5a8; }
 .check { display: flex; gap: .75rem; align-items: flex-start; font-weight: 400; margin: 0; cursor: pointer; }
 .check input { width: 1.3rem; height: 1.3rem; margin-top: .15rem; accent-color: var(--rope); flex: none; }
+
+/* ---------- Step 4: history and search ---------- */
+.search-bar {
+  display: grid; grid-template-columns: 2fr repeat(5, minmax(0, 1fr)); gap: .75rem; align-items: end;
+  padding: 1rem 1.15rem; background: var(--paper); border: 1px solid var(--line); border-radius: var(--r-lg);
+}
+.search-bar label { margin-top: 0; font-size: .9rem; }
+.search-bar .search-q input { font-size: 1.05rem; }
+@media (max-width: 1100px) { .search-bar { grid-template-columns: repeat(3, minmax(0, 1fr)); } .search-bar .search-q { grid-column: 1 / -1; } }
+@media (max-width: 560px) { .search-bar { grid-template-columns: 1fr 1fr; } }
+.quick-dates { display: flex; gap: .4rem; flex-wrap: wrap; align-items: center; margin: .75rem 0 1rem; }
+.quick-dates .chip { padding: .3rem .75rem; font-size: .9rem; }
+.result-count { color: var(--muted); font-weight: 700; margin: 0 0 .6rem; }
+mark { background: #c9eef3; color: inherit; border-radius: 3px; padding: 0 .1em; }
+
+.activity { list-style: none; margin: 0; padding: 0; background: var(--paper); border: 1px solid var(--line); border-radius: var(--r-lg); overflow: hidden; }
+.activity .day { padding: .6rem 1.15rem; background: var(--tile); font-weight: 700; color: var(--deep); border-top: 1px solid var(--line); }
+.activity .day:first-child { border-top: 0; }
+.activity .act { display: grid; grid-template-columns: 3.5rem 1fr; gap: .75rem; padding: .6rem 1.15rem; border-top: 1px solid var(--line); }
+.activity .act time { color: var(--muted); font-variant-numeric: tabular-nums; }
+.activity .act-delete b + * { color: var(--rope); }
+.activity a { font-weight: 700; }

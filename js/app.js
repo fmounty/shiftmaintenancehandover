@@ -2,11 +2,12 @@
 // Step 1: username + password logins, roles, app layout, team admin and email recipients.
 // Handovers, maintenance and the dashboard are filled in by later steps.
 
-import { rpc, getToken, setToken, isConfigured } from './supabase.js?v=6';
-import { APP_NAME, SITE_NAME } from './config.js?v=6';
-import { viewHandovers } from './handovers.js?v=6';
-import { viewMaintenance } from './maintenance.js?v=6';
-import { esc, toast, friendlyError, ukDate, ukTime, ukDateTime, ROLE_LABELS, AREA_LABELS, PRIORITY_LABELS } from './utils.js?v=6';
+import { rpc, getToken, setToken, isConfigured } from './supabase.js?v=7';
+import { APP_NAME, SITE_NAME } from './config.js?v=7';
+import { viewHandovers } from './handovers.js?v=7';
+import { viewMaintenance } from './maintenance.js?v=7';
+import { viewHistory } from './history.js?v=7';
+import { esc, toast, friendlyError, ukDate, ukTime, ukDateTime, ROLE_LABELS, AREA_LABELS, PRIORITY_LABELS } from './utils.js?v=7';
 
 const app = document.getElementById('app');
 const state = { me: null };
@@ -50,7 +51,7 @@ const routes = {
   '/': { title: 'Dashboard', view: viewDashboard },
   '/handovers': { title: 'Handovers', view: (el, rest) => viewHandovers(el, rest, state.me) },
   '/maintenance': { title: 'Maintenance', view: (el, rest) => viewMaintenance(el, rest, state.me) },
-  '/history': { title: 'History', view: comingSoon('History and search', 'Step 4') },
+  '/history': { title: 'History', view: (el, rest) => viewHistory(el, rest, state.me) },
   '/account': { title: 'My account', view: viewAccount },
   '/admin/team': { title: 'Team', view: viewTeam, admin: true },
   '/admin/recipients': { title: 'Email alerts', view: viewRecipients, admin: true },
@@ -367,7 +368,7 @@ async function viewDashboard(el) {
       ${stat('#/maintenance', flagged, flagged === 1 ? 'Flagged issue' : 'Flagged issues', 'hot')}
       ${stat('#/maintenance', d.open_issues, d.open_issues === 1 ? 'Open maintenance issue' : 'Open maintenance issues')}
       ${stat('#/handovers/actions', d.my_actions, d.my_actions === 1 ? 'Action assigned to you' : 'Actions assigned to you', 'warm')}
-      ${stat('#/history', d.resolved_this_week, 'Fixed in the last 7 days')}
+      ${stat('#/history/maintenance', d.resolved_this_week, 'Fixed in the last 7 days')}
     </div>
     <div class="dash-cols">
       <div>${handoverPanel}${attentionPanel}</div>
