@@ -2,12 +2,12 @@
 // Step 1: username + password logins, roles, app layout, team admin and email recipients.
 // Handovers, maintenance and the dashboard are filled in by later steps.
 
-import { rpc, getToken, setToken, isConfigured } from './supabase.js?v=8';
-import { APP_NAME, SITE_NAME } from './config.js?v=8';
-import { viewHandovers } from './handovers.js?v=8';
-import { viewMaintenance } from './maintenance.js?v=8';
-import { viewHistory } from './history.js?v=8';
-import { esc, toast, friendlyError, ukDate, ukTime, ukDateTime, ROLE_LABELS, AREA_LABELS, PRIORITY_LABELS } from './utils.js?v=8';
+import { rpc, getToken, setToken, isConfigured } from './supabase.js?v=9';
+import { APP_NAME, SITE_NAME } from './config.js?v=9';
+import { viewHandovers } from './handovers.js?v=9';
+import { viewMaintenance } from './maintenance.js?v=9';
+import { viewHistory } from './history.js?v=9';
+import { esc, toast, friendlyError, ukDate, ukTime, ukDateTime, ROLE_LABELS, AREA_LABELS, PRIORITY_LABELS } from './utils.js?v=9';
 
 const app = document.getElementById('app');
 const state = { me: null };

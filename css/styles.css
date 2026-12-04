@@ -435,3 +435,35 @@ select:hover { border-color: #b9cdd5; }
 select:disabled { cursor: default; background-color: var(--tile); opacity: .75; }
 select::-ms-expand { display: none; }
 table.list select { min-height: 2.4rem; padding-top: .35rem; padding-bottom: .35rem; }
+
+/* ---------- Dashboard number tiles: hover / focus ---------- */
+.pulse a { display: block; border-radius: var(--r-lg); outline-offset: 3px; }
+.stat { position: relative; overflow: hidden; }
+.stat b { transform-origin: left bottom; }
+/* a lane-rope strip that slides in along the bottom */
+.stat::after {
+  content: ""; position: absolute; left: 0; right: 0; bottom: 0; height: 4px;
+  background: repeating-linear-gradient(90deg, var(--water) 0 14px, #fff 14px 20px, var(--aqua) 20px 34px, #fff 34px 40px);
+  transform: scaleX(0); transform-origin: left;
+}
+.stat.hot::after { background: repeating-linear-gradient(90deg, var(--rope) 0 14px, #fff 14px 20px, #f3a5a8 20px 34px, #fff 34px 40px); }
+.stat.warm::after { background: repeating-linear-gradient(90deg, var(--amber) 0 14px, #fff 14px 20px, #f0c97a 20px 34px, #fff 34px 40px); }
+.stat span::after { content: "›"; display: inline-block; margin-left: .35em; opacity: 0; transform: translateX(-4px); }
+
+.pulse a:hover .stat, .pulse a:focus-visible .stat {
+  border-color: var(--water); transform: translateY(-4px);
+  box-shadow: 0 12px 28px rgba(14, 42, 59, .14);
+}
+.pulse a:hover .stat.hot, .pulse a:focus-visible .stat.hot { border-color: var(--rope); box-shadow: 0 12px 28px rgba(229, 72, 77, .18); }
+.pulse a:hover .stat::after, .pulse a:focus-visible .stat::after { transform: scaleX(1); }
+.pulse a:hover .stat b, .pulse a:focus-visible .stat b { transform: scale(1.08); }
+.pulse a:hover .stat span, .pulse a:focus-visible .stat span { color: var(--deep); }
+.pulse a:hover .stat span::after, .pulse a:focus-visible .stat span::after { opacity: 1; transform: none; }
+.pulse a:active .stat { transform: translateY(-1px); box-shadow: 0 4px 12px rgba(14, 42, 59, .12); }
+
+@media (prefers-reduced-motion: no-preference) {
+  .stat { transition: transform .22s cubic-bezier(.2, .8, .2, 1), box-shadow .22s, border-color .22s; }
+  .stat::after { transition: transform .35s cubic-bezier(.2, .8, .2, 1); }
+  .stat b { transition: transform .22s cubic-bezier(.2, .8, .2, 1); }
+  .stat span, .stat span::after { transition: color .2s, opacity .2s, transform .22s; }
+}
