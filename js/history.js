@@ -1,7 +1,7 @@
 // Step 4 – history and search across handovers and maintenance, plus an activity log for managers.
 
-import { rpc } from './supabase.js?v=9';
-import { esc, friendlyError, ukDate, ukTime, ukDateTime, AREA_LABELS, STATUS_LABELS, PRIORITY_LABELS, priorityBadge } from './utils.js?v=9';
+import { rpc } from './supabase.js?v=10';
+import { esc, friendlyError, ukDate, ukTime, ukDateTime, AREA_LABELS, STATUS_LABELS, PRIORITY_LABELS, priorityBadge } from './utils.js?v=10';
 
 const TABS = [['handovers', 'Handovers'], ['maintenance', 'Maintenance'], ['activity', 'Activity']];
 

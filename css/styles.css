@@ -467,3 +467,113 @@ table.list select { min-height: 2.4rem; padding-top: .35rem; padding-bottom: .35
   .stat b { transition: transform .22s cubic-bezier(.2, .8, .2, 1); }
   .stat span, .stat span::after { transition: color .2s, opacity .2s, transform .22s; }
 }
+
+/* =====================================================================
+   Motion – one family of easing, small distances, nothing on a loop.
+   Colour changes always apply; movement only when the device allows it.
+   ===================================================================== */
+:root { --ease: cubic-bezier(.2, .8, .2, 1); }
+
+/* Buttons: lift on hover, press in on click */
+.btn:hover:not(:disabled) { box-shadow: 0 6px 16px rgba(14, 42, 59, .16); }
+.btn.secondary:hover:not(:disabled) { border-color: #b9cdd5; box-shadow: 0 4px 12px rgba(14, 42, 59, .08); }
+.btn.danger:hover:not(:disabled) { background: #c93a3f; box-shadow: 0 6px 16px rgba(229, 72, 77, .28); }
+
+/* Sidebar: a small nudge right and a marker on the left */
+.sidenav a { position: relative; }
+.sidenav a::before {
+  content: ""; position: absolute; left: 0; top: 25%; bottom: 25%; width: 3px; border-radius: 3px;
+  background: var(--aqua); transform: scaleY(0);
+}
+.sidenav a:hover:not(.active)::before { transform: scaleY(1); }
+
+/* List cards (handovers, maintenance, history): lift and a sliding chevron */
+.ho-item, .issue { position: relative; }
+.ho-item::after, .issue::after {
+  content: "›"; position: absolute; right: 1.1rem; top: 50%; font-size: 1.6rem; line-height: 1;
+  color: var(--water); opacity: 0; transform: translate(-6px, -50%);
+}
+.ho-item:hover, .issue:hover, .ho-item:focus-visible, .issue:focus-visible { box-shadow: 0 10px 24px rgba(14, 42, 59, .1); }
+.ho-item:hover::after, .issue:hover::after, .ho-item:focus-visible::after, .issue:focus-visible::after { opacity: 1; transform: translate(0, -50%); }
+.issue.flagged:hover { border-color: var(--rope); }
+.issue.flagged:hover::after { color: var(--rope); }
+
+/* Dashboard: club area tiles and attention rows */
+.area:hover, .area:focus-visible { box-shadow: 0 6px 16px rgba(14, 42, 59, .1); }
+.area.has:hover { background: #d2eef3; }
+.area.busy:hover { background: #fbdcdc; }
+.attn li { border-radius: var(--r-sm); }
+
+/* Tabs: underline grows from the middle */
+.tabs a { position: relative; border-bottom-color: transparent !important; }
+.tabs a::after {
+  content: ""; position: absolute; left: 0; right: 0; bottom: -2px; height: 3px; border-radius: 3px 3px 0 0;
+  background: var(--water); transform: scaleX(0);
+}
+.tabs a:hover { color: var(--deep); }
+.tabs a:hover::after { transform: scaleX(.4); background: var(--line); }
+.tabs a.active::after { transform: scaleX(1); background: var(--water); }
+
+/* Chips and pickers */
+.chip:hover:not([aria-pressed="true"]) { border-color: var(--water); color: var(--deep); }
+.area-pick span, .seg span { transition: background-color .18s, border-color .18s, color .18s; }
+.area-pick label:hover input:not(:checked) + span { border-color: var(--water); background: #e3f4f7; }
+.seg label:hover input:not(:checked) + span { background: var(--tile); }
+
+/* Panel header links: underline draws in */
+.panel-head a, .crumb a { background: linear-gradient(currentColor, currentColor) no-repeat left bottom / 0 2px; padding-bottom: 1px; }
+.panel-head a:hover, .crumb a:hover { background-size: 100% 2px; }
+
+/* Crew avatars */
+.crew span { transition: background-color .18s; }
+.crew span:hover { background: #e3f4f7; }
+
+@media (prefers-reduced-motion: no-preference) {
+  .btn { transition: transform .18s var(--ease), box-shadow .18s, background-color .18s, border-color .18s; }
+  .btn:hover:not(:disabled) { transform: translateY(-2px); }
+  .btn:active:not(:disabled) { transform: translateY(0) scale(.97); box-shadow: none; transition-duration: .06s; }
+
+  .sidenav a { transition: background-color .18s, color .18s, padding-left .2s var(--ease); }
+  .sidenav a:hover:not(.active) { padding-left: 1.1rem; }
+  .sidenav a::before { transition: transform .2s var(--ease); }
+
+  .ho-item, .issue { transition: transform .2s var(--ease), box-shadow .2s, border-color .2s; }
+  .ho-item:hover, .issue:hover, .ho-item:focus-visible, .issue:focus-visible { transform: translateY(-2px); }
+  .ho-item::after, .issue::after { transition: opacity .2s, transform .25s var(--ease); }
+
+  .area { transition: transform .2s var(--ease), box-shadow .2s, background-color .2s; }
+  .area:hover, .area:focus-visible { transform: translateY(-2px); }
+  .area em { display: inline-block; transition: transform .2s var(--ease); }
+  .area:hover em { transform: scale(1.15); }
+  .attn li { transition: background-color .18s, transform .2s var(--ease); }
+  .attn li:hover { background: var(--tile); transform: translateX(4px); }
+
+  .tabs a { transition: color .18s; }
+  .tabs a::after { transition: transform .25s var(--ease), background-color .2s; }
+
+  .chip { transition: background-color .18s, border-color .18s, color .18s, transform .15s var(--ease); }
+  .chip:active { transform: scale(.95); }
+  .area-pick span, .seg span { transition: background-color .18s, border-color .18s, color .18s, transform .15s var(--ease); }
+  .area-pick label:active span, .seg label:active span { transform: scale(.96); }
+  .area-pick input:checked + span { animation: pick .28s var(--ease); }
+
+  .steps button { transition: background-color .2s, color .2s, border-color .2s; }
+
+  .panel-head a, .crumb a { transition: background-size .25s var(--ease); }
+
+  /* Ticking an action off */
+  .tick input:checked { animation: pop .3s var(--ease); }
+  .action { transition: background-color .3s; }
+  .action-text { transition: color .3s; }
+
+  /* Toasts slide up into view */
+  #toast:not(.hidden) { animation: toast-in .32s var(--ease); }
+
+  /* Ack and flag banners settle in when the page opens */
+  .ack-bar, .flag-bar { animation: settle .45s var(--ease) both; }
+
+  @keyframes pick { 0% { transform: scale(.94); } 60% { transform: scale(1.03); } 100% { transform: scale(1); } }
+  @keyframes pop { 0% { transform: scale(.7); } 60% { transform: scale(1.2); } 100% { transform: scale(1); } }
+  @keyframes toast-in { from { opacity: 0; transform: translate(-50%, 14px); } to { opacity: 1; transform: translate(-50%, 0); } }
+  @keyframes settle { from { opacity: 0; transform: translateY(-6px); } to { opacity: 1; transform: none; } }
+}
