@@ -211,7 +211,7 @@ returns text language sql immutable set search_path = public, extensions as $$
 $$;
 
 create or replace function public._valid_password(p text)
-returns boolean language sql immutable as $$
+returns boolean language sql immutable set search_path = public as $$
   select length(coalesce(p, '')) between 8 and 72
 $$;
 
@@ -234,10 +234,10 @@ begin
 end $$;
 
 create or replace function public._is_manager(r public.user_role)
-returns boolean language sql immutable as $$ select r in ('duty_manager', 'admin') $$;
+returns boolean language sql immutable set search_path = public as $$ select r in ('duty_manager', 'admin') $$;
 
 create or replace function public._staff_json(s public.staff)
-returns jsonb language sql stable as $$
+returns jsonb language sql stable set search_path = public as $$
   select jsonb_build_object('id', s.id, 'username', s.username, 'full_name', s.full_name,
     'role', s.role, 'must_change_password', s.must_change_password)
 $$;
