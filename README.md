@@ -35,7 +35,7 @@ own `staff` table:
 ## Build progress
 
 - [x] **Step 1** – structure, database, username/password logins, roles, team admin, email-alert recipients, email function
-- [ ] **Step 2** – shift handovers, outstanding actions, acknowledgements
+- [x] **Step 2** – shift handovers, outstanding actions, acknowledgements (`supabase/step2_handovers.sql`)
 - [ ] **Step 3** – maintenance log with flagging (sends the emails)
 - [ ] **Step 4** – dashboard, history and search
 
