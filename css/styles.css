@@ -1,4 +1,4 @@
-/* Duty Handover – pool-hall palette.
+/* Management Hub – pool-hall palette.
    Deep water for structure, aqua for life, lane-rope red only for things that need someone now. */
 :root {
   --deep: #0e2a3b;        /* deep end: header, hero */
@@ -72,7 +72,10 @@ code { font-size: .92em; background: #e8f0f3; padding: .05em .35em; border-radiu
 .sidenav a:hover { background: var(--tile); }
 .sidenav a.active { background: var(--deep); color: #fff; }
 .sidenav .section { margin: 1.25rem .85rem .35rem; font-size: .85rem; color: var(--muted); }
-main { flex: 1; padding: 1.75rem; max-width: 1180px; width: 100%; }
+main { flex: 1; min-width: 0; padding: 1.75rem; }
+/* content keeps a readable width; the dashboard hero runs edge to edge */
+main > * { max-width: 1180px; }
+main > .dash-hero, main > #dashBody { max-width: none; }
 
 @media (max-width: 760px) {
   .menu-btn { display: block; }

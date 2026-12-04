@@ -4,7 +4,7 @@
 //
 // Secrets it needs (set in Supabase → Edge Functions → Secrets):
 //   RESEND_API_KEY   – from resend.com
-//   EMAIL_FROM       – e.g. "Duty Handover <alerts@yourdomain.co.uk>"
+//   EMAIL_FROM       – e.g. "Management Hub <alerts@yourdomain.co.uk>"
 //   APP_URL          – the GitHub Pages address of the app
 // SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY are provided automatically.
 //

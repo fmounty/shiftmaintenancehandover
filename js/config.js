@@ -6,5 +6,5 @@
 export const SUPABASE_URL = 'https://hqkgmdfiabkosuatgykk.supabase.co';
 export const SUPABASE_ANON_KEY = 'sb_publishable_zitPp-Qnzhic3DgbigzARA_E5GxbUBA';
 
-export const APP_NAME = 'Duty Handover';
+export const APP_NAME = 'Management Hub';
 export const SITE_NAME = 'Newbury';

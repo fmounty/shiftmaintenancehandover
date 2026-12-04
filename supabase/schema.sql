@@ -1,5 +1,5 @@
 -- =====================================================================
--- Duty Handover – database schema (username + password logins)
+-- Management Hub – database schema (username + password logins)
 --
 -- Logins do NOT use Supabase Auth. Staff accounts live in public.staff with
 -- a username and a bcrypt-hashed password. Signing in returns a random

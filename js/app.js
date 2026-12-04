@@ -1,10 +1,10 @@
-// Duty Handover – app entry point.
+// Management Hub – app entry point.
 // Step 1: username + password logins, roles, app layout, team admin and email recipients.
 // Handovers, maintenance and the dashboard are filled in by later steps.
 
-import { rpc, getToken, setToken, isConfigured } from './supabase.js';
-import { APP_NAME, SITE_NAME } from './config.js';
-import { esc, toast, friendlyError, ukDate, ukTime, ukDateTime, ROLE_LABELS, AREA_LABELS, PRIORITY_LABELS } from './utils.js';
+import { rpc, getToken, setToken, isConfigured } from './supabase.js?v=4';
+import { APP_NAME, SITE_NAME } from './config.js?v=4';
+import { esc, toast, friendlyError, ukDate, ukTime, ukDateTime, ROLE_LABELS, AREA_LABELS, PRIORITY_LABELS } from './utils.js?v=4';
 
 const app = document.getElementById('app');
 const state = { me: null };

@@ -1,4 +1,4 @@
-# Duty Handover – David Lloyd Newbury
+# Management Hub – David Lloyd Newbury
 
 An internal web app for shift handovers, the maintenance log and need-to-know information between shifts.
 Each member of staff signs in with their own **username and password**. Flagged maintenance issues email the
@@ -54,7 +54,7 @@ Already done: the database is created, the email function is deployed and `js/co
       | Name | Value |
       |---|---|
       | `RESEND_API_KEY` | the key from Resend |
-      | `EMAIL_FROM` | e.g. `Duty Handover <alerts@your-domain.co.uk>` (`onboarding@resend.dev` while testing) |
+      | `EMAIL_FROM` | e.g. `Management Hub <alerts@your-domain.co.uk>` (`onboarding@resend.dev` while testing) |
       | `APP_URL` | `https://fmounty.github.io/shiftmaintenancehandover/` |
    3. In the app, add the people who should get alerts under *Admin → Email alerts*.
 
