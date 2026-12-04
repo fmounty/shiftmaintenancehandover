@@ -44,10 +44,25 @@ export function toast(message, type = 'info') {
   toastTimer = setTimeout(() => el.classList.add('hidden'), 4000);
 }
 
+const ERRORS = {
+  invalid_login: 'Username or password is incorrect.',
+  locked: 'Too many attempts. Please wait 5 minutes and try again.',
+  not_signed_in: 'Your session has ended. Please sign in again.',
+  wrong_password: 'Your current password is incorrect.',
+  bad_password: 'Passwords must be 8–72 characters long.',
+  bad_username: 'Usernames must be 2–30 characters: lowercase letters, numbers, dots, dashes or underscores.',
+  username_taken: 'That username is already in use.',
+  forbidden: "You don't have permission to do that.",
+  cannot_change_self: "You can't remove your own admin role or deactivate yourself.",
+  already_set_up: 'The app has already been set up. Please sign in.',
+  bad_request: 'Please check the details and try again.',
+  not_found: 'That record no longer exists.',
+};
+
 export function friendlyError(error) {
   const msg = error?.message ?? String(error);
-  if (/Invalid login credentials/i.test(msg)) return 'Email or password is incorrect.';
-  if (/Email not confirmed/i.test(msg)) return 'Please confirm your email address first (check your inbox).';
-  if (/row-level security/i.test(msg)) return "You don't have permission to do that.";
+  const code = Object.keys(ERRORS).find((k) => msg.includes(k));
+  if (code) return ERRORS[code];
+  if (/Failed to fetch|NetworkError/i.test(msg)) return "Can't reach the server. Check your connection.";
   return msg;
 }

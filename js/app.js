@@ -1,75 +1,70 @@
 // Duty Handover – app entry point.
-// Step 1: logins, roles, app layout, team admin and email recipients.
+// Step 1: username + password logins, roles, app layout, team admin and email recipients.
 // Handovers, maintenance and the dashboard are filled in by later steps.
 
-import { supabase, isConfigured } from './supabase.js';
+import { rpc, getToken, setToken, isConfigured } from './supabase.js';
 import { APP_NAME, SITE_NAME } from './config.js';
 import { esc, toast, friendlyError, ukDateTime, ROLE_LABELS } from './utils.js';
 
 const app = document.getElementById('app');
-
-// Invite and password-reset emails land with "#access_token=…&type=invite|recovery".
-// Note the type before Supabase reads and clears the address bar.
-const pendingAuthType = /type=(invite|recovery)/.exec(location.hash)?.[1] ?? null;
-
-const state = { session: null, profile: null, mustSetPassword: !!pendingAuthType };
+const state = { me: null };
 
 // ---------------------------------------------------------------- Startup
 async function start() {
   if (!isConfigured) return renderNotConfigured();
 
-  supabase.auth.onAuthStateChange((event, session) => {
-    state.session = session;
-    if (event === 'PASSWORD_RECOVERY') state.mustSetPassword = true;
-    if (event === 'SIGNED_OUT') { state.profile = null; render(); }
+  window.addEventListener('signed-out', () => {
+    if (state.me) toast('Your session has ended. Please sign in again.', 'error');
+    state.me = null;
+    render();
   });
-
-  const { data } = await supabase.auth.getSession();
-  state.session = data.session;
-  if (state.session) await loadProfile();
-  if (pendingAuthType) history.replaceState(null, '', location.pathname + '#/');
   window.addEventListener('hashchange', render);
+
+  if (getToken()) {
+    try { state.me = await rpc('app_whoami'); } catch { state.me = null; }
+    if (!state.me) setToken(null);
+  }
   render();
 }
 
-async function loadProfile() {
-  const { data, error } = await supabase.from('profiles').select('*').eq('id', state.session.user.id).single();
-  if (error) { toast(friendlyError(error), 'error'); state.profile = null; return; }
-  if (!data.active) {
-    await supabase.auth.signOut();
-    state.session = null;
-    toast('Your account has been deactivated. Please speak to an admin.', 'error');
-    return;
-  }
-  state.profile = data;
+function signedIn(result) {
+  setToken(result.token);
+  state.me = result.staff;
+  location.hash = '#/';
+  render();
 }
 
-const isAdmin = () => state.profile?.role === 'admin';
-const isManager = () => ['admin', 'duty_manager'].includes(state.profile?.role);
+async function signOut() {
+  try { await rpc('app_logout'); } catch { /* already gone */ }
+  setToken(null);
+  state.me = null;
+  render();
+}
+
+const isAdmin = () => state.me?.role === 'admin';
 
 // ---------------------------------------------------------------- Router
 const routes = {
   '/': { title: 'Dashboard', view: viewDashboard },
-  '/handovers': { title: 'Handovers', view: () => comingSoon('Shift handovers', 'Step 2') },
-  '/maintenance': { title: 'Maintenance', view: () => comingSoon('Maintenance log and flagging', 'Step 3') },
-  '/history': { title: 'History', view: () => comingSoon('History and search', 'Step 4') },
+  '/handovers': { title: 'Handovers', view: comingSoon('Shift handovers', 'Step 2') },
+  '/maintenance': { title: 'Maintenance', view: comingSoon('Maintenance log and flagging', 'Step 3') },
+  '/history': { title: 'History', view: comingSoon('History and search', 'Step 4') },
   '/account': { title: 'My account', view: viewAccount },
   '/admin/team': { title: 'Team', view: viewTeam, admin: true },
   '/admin/recipients': { title: 'Email alerts', view: viewRecipients, admin: true },
 };
 
 function currentPath() {
-  const raw = location.hash.replace(/^#/, '') || '/';
-  if (raw.includes('access_token')) return '/';
-  const base = '/' + raw.split('/').filter(Boolean).slice(0, 2).join('/');
-  if (routes[base]) return base;
-  const top = '/' + (raw.split('/').filter(Boolean)[0] ?? '');
-  return routes[top] ? top : '/';
+  const parts = location.hash.replace(/^#/, '').split('/').filter(Boolean);
+  const two = '/' + parts.slice(0, 2).join('/');
+  if (routes[two]) return two;
+  const one = '/' + (parts[0] ?? '');
+  return routes[one] ? one : '/';
 }
 
 function render() {
-  if (!state.session || !state.profile) return renderLogin();
-  if (state.mustSetPassword) return renderSetPassword();
+  if (!state.me) return renderSignIn();
+  if (state.me.must_change_password) return renderForcedPasswordChange();
 
   const path = currentPath();
   const route = routes[path];
@@ -87,7 +82,7 @@ function shell(path) {
     <header class="topbar">
       <button class="menu-btn" id="menuBtn" aria-label="Menu">☰</button>
       <a class="brand" href="#/">${esc(APP_NAME)} · ${esc(SITE_NAME)}</a>
-      <span class="who">${esc(state.profile.full_name || state.profile.email)} · ${ROLE_LABELS[state.profile.role]}</span>
+      <span class="who">${esc(state.me.full_name || state.me.username)} · ${ROLE_LABELS[state.me.role]}</span>
       <button class="btn small secondary" id="signOut">Sign out</button>
     </header>
     <div class="shell">
@@ -104,110 +99,132 @@ function shell(path) {
 }
 
 function bindShell() {
-  document.getElementById('signOut').onclick = () => supabase.auth.signOut();
+  document.getElementById('signOut').onclick = signOut;
   const nav = document.getElementById('sidenav');
   document.getElementById('menuBtn').onclick = () => nav.classList.toggle('open');
   nav.querySelectorAll('a').forEach((a) => a.addEventListener('click', () => nav.classList.remove('open')));
 }
 
-// ---------------------------------------------------------------- Auth screens
-function renderLogin(mode = 'login') {
-  document.title = `Sign in · ${APP_NAME}`;
-  const forgot = mode === 'forgot';
+// ---------------------------------------------------------------- Sign-in screens
+function authPage(title, sub, body) {
   app.innerHTML = `
     <div class="auth-page">
       <div class="card auth-card">
-        <h1>${esc(APP_NAME)}</h1>
-        <p class="sub">${esc(SITE_NAME)} · ${forgot ? 'Reset your password' : 'Sign in to continue'}</p>
-        <form id="authForm">
-          <label for="email">Email</label>
-          <input id="email" type="email" autocomplete="username" required>
-          ${forgot ? '' : `
-          <label for="password">Password</label>
-          <input id="password" type="password" autocomplete="current-password" required>`}
-          <div id="authMsg"></div>
-          <p><button class="btn block" type="submit">${forgot ? 'Send reset link' : 'Sign in'}</button></p>
-        </form>
-        <p style="text-align:center"><a href="#" id="switchMode">${forgot ? 'Back to sign in' : 'Forgotten your password?'}</a></p>
-        <p class="muted" style="text-align:center;font-size:.85rem">No account? Ask an admin to invite you.</p>
+        <h1>${esc(title)}</h1>
+        <p class="sub">${sub}</p>
+        ${body}
       </div>
     </div>`;
+}
 
-  document.getElementById('switchMode').onclick = (e) => { e.preventDefault(); renderLogin(forgot ? 'login' : 'forgot'); };
+async function renderSignIn() {
+  document.title = `Sign in · ${APP_NAME}`;
+  let setupNeeded = false;
+  try { setupNeeded = await rpc('app_setup_needed', {}, { auth: false }); } catch { /* show normal sign-in */ }
+  if (setupNeeded) return renderFirstAdmin();
 
-  document.getElementById('authForm').onsubmit = async (e) => {
+  authPage(APP_NAME, `${esc(SITE_NAME)} · Sign in to continue`, `
+    <form id="signInForm">
+      <label for="username">Username</label>
+      <input id="username" autocomplete="username" autocapitalize="none" spellcheck="false" required>
+      <label for="password">Password</label>
+      <input id="password" type="password" autocomplete="current-password" required>
+      <div id="msg"></div>
+      <p><button class="btn block" type="submit">Sign in</button></p>
+    </form>
+    <p class="muted" style="text-align:center;font-size:.9rem">Forgotten your password or need an account?<br>Ask an admin.</p>`);
+
+  document.getElementById('username').focus();
+  document.getElementById('signInForm').onsubmit = async (e) => {
     e.preventDefault();
     const btn = e.target.querySelector('button');
-    const msg = document.getElementById('authMsg');
-    const email = document.getElementById('email').value.trim();
+    const msg = document.getElementById('msg');
     btn.disabled = true; msg.innerHTML = '';
-
-    if (forgot) {
-      const { error } = await supabase.auth.resetPasswordForEmail(email, { redirectTo: location.origin + location.pathname });
-      msg.innerHTML = error
-        ? `<div class="alert error">${esc(friendlyError(error))}</div>`
-        : `<div class="alert info">If that email has an account, a reset link is on its way.</div>`;
+    try {
+      const result = await rpc('app_login', {
+        p_username: document.getElementById('username').value,
+        p_password: document.getElementById('password').value,
+      }, { auth: false });
+      if (result.error) throw new Error(result.error);
+      signedIn(result);
+    } catch (err) {
+      msg.innerHTML = `<div class="alert error">${esc(friendlyError(err))}</div>`;
       btn.disabled = false;
-      return;
     }
-
-    const { data, error } = await supabase.auth.signInWithPassword({ email, password: document.getElementById('password').value });
-    if (error) {
-      msg.innerHTML = `<div class="alert error">${esc(friendlyError(error))}</div>`;
-      btn.disabled = false;
-      return;
-    }
-    state.session = data.session;
-    await loadProfile();
-    location.hash = '#/';
-    render();
   };
 }
 
-function renderSetPassword() {
-  document.title = `Set password · ${APP_NAME}`;
-  const welcome = pendingAuthType === 'invite';
-  app.innerHTML = `
-    <div class="auth-page">
-      <div class="card auth-card">
-        <h1>${welcome ? 'Welcome!' : 'New password'}</h1>
-        <p class="sub">${welcome ? 'Set your name and a password to finish setting up your account.' : 'Choose a new password.'}</p>
-        <form id="pwForm">
-          ${welcome ? `<label for="name">Your name</label><input id="name" required value="${esc(state.profile.full_name)}">` : ''}
-          <label for="pw1">New password</label>
-          <input id="pw1" type="password" autocomplete="new-password" minlength="8" required>
-          <label for="pw2">Confirm password</label>
-          <input id="pw2" type="password" autocomplete="new-password" minlength="8" required>
-          <div id="pwMsg"></div>
-          <p><button class="btn block" type="submit">Save</button></p>
-        </form>
-      </div>
-    </div>`;
+function renderFirstAdmin() {
+  document.title = `Set up · ${APP_NAME}`;
+  authPage('Welcome', 'No accounts exist yet. Create the first admin account – this screen only appears once.', `
+    <form id="setupForm">
+      <label for="fullName">Your name</label>
+      <input id="fullName" autocomplete="name" required>
+      <label for="username">Username</label>
+      <input id="username" autocomplete="username" autocapitalize="none" spellcheck="false" required
+             pattern="[a-zA-Z0-9._\\-]{2,30}" title="2–30 letters, numbers, dots, dashes or underscores">
+      <label for="pw1">Password</label>
+      <input id="pw1" type="password" autocomplete="new-password" minlength="8" maxlength="72" required>
+      <label for="pw2">Confirm password</label>
+      <input id="pw2" type="password" autocomplete="new-password" minlength="8" maxlength="72" required>
+      <div id="msg"></div>
+      <p><button class="btn block" type="submit">Create admin account</button></p>
+    </form>`);
 
-  document.getElementById('pwForm').onsubmit = async (e) => {
+  document.getElementById('setupForm').onsubmit = async (e) => {
     e.preventDefault();
-    const msg = document.getElementById('pwMsg');
+    const msg = document.getElementById('msg');
     const pw = document.getElementById('pw1').value;
     if (pw !== document.getElementById('pw2').value) { msg.innerHTML = '<div class="alert error">Passwords don\'t match.</div>'; return; }
-    const { error } = await supabase.auth.updateUser({ password: pw });
-    if (error) { msg.innerHTML = `<div class="alert error">${esc(friendlyError(error))}</div>`; return; }
-    if (welcome) {
-      const full_name = document.getElementById('name').value.trim();
-      await supabase.from('profiles').update({ full_name }).eq('id', state.profile.id);
-      state.profile.full_name = full_name;
+    try {
+      signedIn(await rpc('app_setup_first_admin', {
+        p_username: document.getElementById('username').value,
+        p_full_name: document.getElementById('fullName').value,
+        p_password: pw,
+      }, { auth: false }));
+      toast('Admin account created. Welcome!');
+    } catch (err) {
+      msg.innerHTML = `<div class="alert error">${esc(friendlyError(err))}</div>`;
     }
-    state.mustSetPassword = false;
-    toast('Password saved.');
-    render();
+  };
+}
+
+function renderForcedPasswordChange() {
+  document.title = `Choose a password · ${APP_NAME}`;
+  authPage(`Hi${state.me.full_name ? ' ' + state.me.full_name.split(' ')[0] : ''}`,
+    'You signed in with a temporary password. Please choose your own to continue.', `
+    <form id="pwForm">
+      <input type="text" autocomplete="username" value="${esc(state.me.username)}" hidden>
+      <label for="cur">Temporary password</label>
+      <input id="cur" type="password" autocomplete="current-password" required>
+      <label for="pw1">New password</label>
+      <input id="pw1" type="password" autocomplete="new-password" minlength="8" maxlength="72" required>
+      <label for="pw2">Confirm new password</label>
+      <input id="pw2" type="password" autocomplete="new-password" minlength="8" maxlength="72" required>
+      <div id="msg"></div>
+      <p><button class="btn block" type="submit">Save password</button></p>
+    </form>
+    <p style="text-align:center"><a href="#" id="cancel">Sign out</a></p>`);
+
+  document.getElementById('cancel').onclick = (e) => { e.preventDefault(); signOut(); };
+  document.getElementById('pwForm').onsubmit = async (e) => {
+    e.preventDefault();
+    const msg = document.getElementById('msg');
+    const pw = document.getElementById('pw1').value;
+    if (pw !== document.getElementById('pw2').value) { msg.innerHTML = '<div class="alert error">Passwords don\'t match.</div>'; return; }
+    try {
+      await rpc('app_change_password', { p_current: document.getElementById('cur').value, p_new: pw });
+      state.me.must_change_password = false;
+      toast('Password saved.');
+      render();
+    } catch (err) {
+      msg.innerHTML = `<div class="alert error">${esc(friendlyError(err))}</div>`;
+    }
   };
 }
 
 function renderNotConfigured() {
-  app.innerHTML = `
-    <div class="auth-page"><div class="card auth-card">
-      <h1>Almost there</h1>
-      <p>The app isn't connected to Supabase yet. Open <code>js/config.js</code> and add your project URL and anon key (see the README).</p>
-    </div></div>`;
+  authPage('Almost there', '', `<p>The app isn't connected to Supabase yet. Add your project URL and key to <code>js/config.js</code>.</p>`);
 }
 
 // ---------------------------------------------------------------- Views
@@ -216,10 +233,10 @@ function comingSoon(name, step) {
 }
 
 function viewDashboard(el) {
-  const first = (state.profile.full_name || '').split(' ')[0];
+  const first = (state.me.full_name || '').split(' ')[0];
   el.innerHTML = `
     <h1>Hello${first ? `, ${esc(first)}` : ''}</h1>
-    <p class="muted">Signed in as ${ROLE_LABELS[state.profile.role]}.</p>
+    <p class="muted">Signed in as ${esc(state.me.username)} · ${ROLE_LABELS[state.me.role]}</p>
     <div class="grid">
       <div class="card"><h2>Latest handover</h2><p class="muted">Arrives in Step 2.</p></div>
       <div class="card"><h2>Open actions</h2><p class="muted">Arrives in Step 2.</p></div>
@@ -233,90 +250,161 @@ function viewAccount(el) {
     <div class="card">
       <form id="nameForm">
         <label for="fullName">Name</label>
-        <input id="fullName" required value="${esc(state.profile.full_name)}">
-        <label>Email</label>
-        <input value="${esc(state.profile.email)}" disabled>
+        <input id="fullName" required value="${esc(state.me.full_name)}">
+        <label>Username</label>
+        <input value="${esc(state.me.username)}" disabled>
         <label>Role</label>
-        <input value="${ROLE_LABELS[state.profile.role]}" disabled>
+        <input value="${ROLE_LABELS[state.me.role]}" disabled>
         <p><button class="btn" type="submit">Save name</button></p>
       </form>
     </div>
     <div class="card">
       <h2>Change password</h2>
       <form id="pwForm">
+        <input type="text" autocomplete="username" value="${esc(state.me.username)}" hidden>
+        <label for="cur">Current password</label>
+        <input id="cur" type="password" autocomplete="current-password" required>
         <label for="pw">New password</label>
-        <input id="pw" type="password" autocomplete="new-password" minlength="8" required>
+        <input id="pw" type="password" autocomplete="new-password" minlength="8" maxlength="72" required>
         <p><button class="btn" type="submit">Update password</button></p>
+        <p class="muted" style="font-size:.9rem">Changing your password signs you out on other devices.</p>
       </form>
     </div>`;
 
   el.querySelector('#nameForm').onsubmit = async (e) => {
     e.preventDefault();
     const full_name = el.querySelector('#fullName').value.trim();
-    const { error } = await supabase.from('profiles').update({ full_name }).eq('id', state.profile.id);
-    if (error) return toast(friendlyError(error), 'error');
-    state.profile.full_name = full_name;
-    toast('Name saved.');
-    render();
+    try {
+      await rpc('app_update_my_name', { p_full_name: full_name });
+      state.me.full_name = full_name;
+      toast('Name saved.');
+      render();
+    } catch (err) { toast(friendlyError(err), 'error'); }
   };
   el.querySelector('#pwForm').onsubmit = async (e) => {
     e.preventDefault();
-    const { error } = await supabase.auth.updateUser({ password: el.querySelector('#pw').value });
-    if (error) return toast(friendlyError(error), 'error');
-    e.target.reset();
-    toast('Password updated.');
+    try {
+      await rpc('app_change_password', { p_current: el.querySelector('#cur').value, p_new: el.querySelector('#pw').value });
+      e.target.reset();
+      toast('Password updated.');
+    } catch (err) { toast(friendlyError(err), 'error'); }
   };
+}
+
+// Random temporary password, e.g. "kite-4827-mango"
+function tempPassword() {
+  const words = ['amber', 'birch', 'cedar', 'delta', 'ember', 'fern', 'grove', 'harbor', 'iris', 'juniper', 'kite', 'lemon', 'maple', 'nova', 'olive', 'pebble', 'quartz', 'river', 'sage', 'tide'];
+  const n = new Uint32Array(3); crypto.getRandomValues(n);
+  return `${words[n[0] % words.length]}-${1000 + (n[1] % 9000)}-${words[n[2] % words.length]}`;
+}
+
+function showTempPassword(name, username, pw) {
+  const box = document.getElementById('tempBox');
+  box.innerHTML = `
+    <div class="alert info">
+      <strong>${esc(name || username)}</strong> can now sign in with<br>
+      Username: <code>${esc(username)}</code><br>
+      Temporary password: <code>${esc(pw)}</code><br>
+      <span style="font-size:.9rem">Give them this in person. They'll choose their own password when they first sign in. It won't be shown again.</span>
+    </div>`;
+  box.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
 }
 
 async function viewTeam(el) {
   el.innerHTML = `
     <h1>Team</h1>
-    <div class="alert info">
-      <strong>Adding someone:</strong> in Supabase go to <em>Authentication → Users → Add user → Send invitation</em> and enter their email.
-      They'll get an email to set their name and password, then appear here as Staff. Change their role below.
+    <div class="card">
+      <h2>Add a team member</h2>
+      <form id="addForm" class="grid">
+        <div><label for="nName">Name</label><input id="nName" required></div>
+        <div><label for="nUser">Username</label>
+          <input id="nUser" required autocapitalize="none" spellcheck="false" placeholder="e.g. jsmith"
+                 pattern="[a-zA-Z0-9._\\-]{2,30}" title="2–30 letters, numbers, dots, dashes or underscores"></div>
+        <div><label for="nRole">Role</label><select id="nRole">
+          ${Object.entries(ROLE_LABELS).map(([v, l]) => `<option value="${v}">${l}</option>`).join('')}</select></div>
+        <div style="align-self:end"><button class="btn block" type="submit">Add</button></div>
+      </form>
+      <div id="tempBox"></div>
     </div>
-    <div class="card table-wrap"><p class="muted">Loading…</p></div>`;
+    <div class="card table-wrap" id="list"><p class="muted">Loading…</p></div>`;
 
-  const { data, error } = await supabase.from('profiles').select('*').order('full_name');
-  const box = el.querySelector('.card');
-  if (error) { box.innerHTML = `<div class="alert error">${esc(friendlyError(error))}</div>`; return; }
-
-  box.innerHTML = `
-    <table class="list">
-      <thead><tr><th>Name</th><th>Email</th><th>Role</th><th>Status</th><th>Added</th></tr></thead>
-      <tbody>${data.map((p) => `
-        <tr data-id="${p.id}">
-          <td>${esc(p.full_name || '—')}</td>
-          <td>${esc(p.email)}</td>
-          <td><select class="role" ${p.id === state.profile.id ? 'disabled title="You can\'t change your own role"' : ''}>
-            ${Object.entries(ROLE_LABELS).map(([v, l]) => `<option value="${v}" ${p.role === v ? 'selected' : ''}>${l}</option>`).join('')}
-          </select></td>
-          <td>${p.id === state.profile.id ? '<span class="badge ok">Active</span>' :
-            `<button class="btn small ${p.active ? 'secondary' : ''} toggle">${p.active ? 'Deactivate' : 'Reactivate'}</button>`}</td>
-          <td class="muted">${ukDateTime(p.created_at)}</td>
-        </tr>`).join('')}
-      </tbody>
-    </table>`;
-
-  box.querySelectorAll('select.role').forEach((sel) => sel.onchange = async () => {
-    const id = sel.closest('tr').dataset.id;
-    const { error } = await supabase.from('profiles').update({ role: sel.value }).eq('id', id);
-    toast(error ? friendlyError(error) : 'Role updated.', error ? 'error' : 'info');
+  const nameInput = el.querySelector('#nName');
+  const userInput = el.querySelector('#nUser');
+  nameInput.addEventListener('input', () => {
+    if (userInput.dataset.touched) return;
+    const parts = nameInput.value.trim().toLowerCase().split(/\s+/).filter(Boolean);
+    userInput.value = parts.length > 1 ? (parts[0][0] + parts[parts.length - 1]).replace(/[^a-z0-9._-]/g, '') : (parts[0] ?? '').replace(/[^a-z0-9._-]/g, '');
   });
-  box.querySelectorAll('button.toggle').forEach((btn) => btn.onclick = async () => {
-    const id = btn.closest('tr').dataset.id;
-    const person = data.find((p) => p.id === id);
-    if (person.active && !confirm(`Deactivate ${person.full_name || person.email}? They won't be able to sign in.`)) return;
-    const { error } = await supabase.from('profiles').update({ active: !person.active }).eq('id', id);
-    if (error) return toast(friendlyError(error), 'error');
-    viewTeam(el);
-  });
+  userInput.addEventListener('input', () => { userInput.dataset.touched = '1'; });
+
+  el.querySelector('#addForm').onsubmit = async (e) => {
+    e.preventDefault();
+    const pw = tempPassword();
+    const name = nameInput.value.trim();
+    const username = userInput.value.trim().toLowerCase();
+    try {
+      await rpc('app_staff_create', { p_username: username, p_full_name: name, p_role: el.querySelector('#nRole').value, p_temp_password: pw });
+      e.target.reset(); delete userInput.dataset.touched;
+      await loadList();
+      showTempPassword(name, username, pw);
+    } catch (err) { toast(friendlyError(err), 'error'); }
+  };
+
+  let people = [];
+  async function loadList() {
+    const box = el.querySelector('#list');
+    try { people = await rpc('app_staff_list'); } catch (err) { box.innerHTML = `<div class="alert error">${esc(friendlyError(err))}</div>`; return; }
+    box.innerHTML = `
+      <table class="list">
+        <thead><tr><th>Name</th><th>Username</th><th>Role</th><th>Last sign-in</th><th></th></tr></thead>
+        <tbody>${people.map((p) => {
+          const self = p.id === state.me.id;
+          return `
+          <tr data-id="${p.id}" ${p.active ? '' : 'style="opacity:.55"'}>
+            <td>${esc(p.full_name || '—')}${p.active ? '' : ' <span class="badge">Inactive</span>'}</td>
+            <td><code>${esc(p.username)}</code></td>
+            <td><select class="role" ${self ? 'disabled title="You can\'t change your own role"' : ''}>
+              ${Object.entries(ROLE_LABELS).map(([v, l]) => `<option value="${v}" ${p.role === v ? 'selected' : ''}>${l}</option>`).join('')}
+            </select></td>
+            <td class="muted">${p.last_login_at ? ukDateTime(p.last_login_at) : 'Never'}</td>
+            <td><div class="row">
+              <button class="btn small secondary reset">Reset password</button>
+              ${self ? '' : `<button class="btn small secondary toggle">${p.active ? 'Deactivate' : 'Reactivate'}</button>`}
+            </div></td>
+          </tr>`; }).join('')}
+        </tbody>
+      </table>`;
+
+    const find = (node) => people.find((x) => x.id === node.closest('tr').dataset.id);
+    const save = (p, changes) => rpc('app_staff_update', {
+      p_id: p.id, p_full_name: p.full_name, p_role: changes.role ?? p.role, p_active: changes.active ?? p.active,
+    });
+
+    box.querySelectorAll('select.role').forEach((sel) => sel.onchange = async () => {
+      try { await save(find(sel), { role: sel.value }); toast('Role updated.'); await loadList(); }
+      catch (err) { toast(friendlyError(err), 'error'); }
+    });
+    box.querySelectorAll('button.toggle').forEach((btn) => btn.onclick = async () => {
+      const p = find(btn);
+      if (p.active && !confirm(`Deactivate ${p.full_name || p.username}? They'll be signed out and won't be able to sign in. Their past entries are kept.`)) return;
+      try { await save(p, { active: !p.active }); await loadList(); }
+      catch (err) { toast(friendlyError(err), 'error'); }
+    });
+    box.querySelectorAll('button.reset').forEach((btn) => btn.onclick = async () => {
+      const p = find(btn);
+      if (!confirm(`Give ${p.full_name || p.username} a new temporary password? Their current password will stop working.`)) return;
+      const pw = tempPassword();
+      try { await rpc('app_staff_reset_password', { p_id: p.id, p_temp_password: pw }); showTempPassword(p.full_name, p.username, pw); }
+      catch (err) { toast(friendlyError(err), 'error'); }
+    });
+  }
+  loadList();
 }
 
 async function viewRecipients(el) {
   el.innerHTML = `
     <h1>Email alerts</h1>
-    <p class="muted">When a maintenance issue is flagged, an email goes to everyone active on this list
+    <p class="muted">When a maintenance issue is flagged, an email goes to everyone switched on in this list
       (for example you, the maintenance operative and the assistant general manager).</p>
     <div class="card">
       <h2>Add a recipient</h2>
@@ -331,20 +419,19 @@ async function viewRecipients(el) {
 
   el.querySelector('#addForm').onsubmit = async (e) => {
     e.preventDefault();
-    const row = {
-      name: el.querySelector('#rName').value.trim(),
-      email: el.querySelector('#rEmail').value.trim(),
-      job_title: el.querySelector('#rJob').value.trim(),
-    };
-    const { error } = await supabase.from('notification_recipients').insert(row);
-    if (error) return toast(friendlyError(error), 'error');
-    toast(`${row.name} added.`);
-    viewRecipients(el);
+    const name = el.querySelector('#rName').value.trim();
+    try {
+      await rpc('app_recipient_save', {
+        p_id: null, p_name: name, p_email: el.querySelector('#rEmail').value, p_job_title: el.querySelector('#rJob').value, p_active: true,
+      });
+      toast(`${name} added.`);
+      viewRecipients(el);
+    } catch (err) { toast(friendlyError(err), 'error'); }
   };
 
-  const { data, error } = await supabase.from('notification_recipients').select('*').order('name');
   const box = el.querySelector('#list');
-  if (error) { box.innerHTML = `<div class="alert error">${esc(friendlyError(error))}</div>`; return; }
+  let data;
+  try { data = await rpc('app_recipients_list'); } catch (err) { box.innerHTML = `<div class="alert error">${esc(friendlyError(err))}</div>`; return; }
   if (!data.length) { box.innerHTML = '<p class="muted">No one yet. Add at least one person so flagged issues get emailed.</p>'; return; }
 
   box.innerHTML = `
@@ -359,18 +446,19 @@ async function viewRecipients(el) {
       </tbody>
     </table>`;
 
+  const find = (node) => data.find((x) => x.id === node.closest('tr').dataset.id);
   box.querySelectorAll('button.toggle').forEach((btn) => btn.onclick = async () => {
-    const r = data.find((x) => x.id === btn.closest('tr').dataset.id);
-    const { error } = await supabase.from('notification_recipients').update({ active: !r.active }).eq('id', r.id);
-    if (error) return toast(friendlyError(error), 'error');
-    viewRecipients(el);
+    const r = find(btn);
+    try {
+      await rpc('app_recipient_save', { p_id: r.id, p_name: r.name, p_email: r.email, p_job_title: r.job_title, p_active: !r.active });
+      viewRecipients(el);
+    } catch (err) { toast(friendlyError(err), 'error'); }
   });
   box.querySelectorAll('button.remove').forEach((btn) => btn.onclick = async () => {
-    const r = data.find((x) => x.id === btn.closest('tr').dataset.id);
+    const r = find(btn);
     if (!confirm(`Remove ${r.name} from email alerts?`)) return;
-    const { error } = await supabase.from('notification_recipients').delete().eq('id', r.id);
-    if (error) return toast(friendlyError(error), 'error');
-    viewRecipients(el);
+    try { await rpc('app_recipient_delete', { p_id: r.id }); viewRecipients(el); }
+    catch (err) { toast(friendlyError(err), 'error'); }
   });
 }
 

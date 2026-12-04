@@ -1,9 +1,18 @@
 -- =====================================================================
--- Duty Handover – database schema
--- Run this once in Supabase: Dashboard → SQL Editor → New query → paste → Run
--- It is safe to run on a fresh project. It creates every table the app
--- needs (including ones used in later build steps) so you only do this once.
+-- Duty Handover – database schema (username + password logins)
+--
+-- Logins do NOT use Supabase Auth. Staff accounts live in public.staff with
+-- a username and a bcrypt-hashed password. Signing in returns a random
+-- session token; every read/write goes through the app_* functions below,
+-- which check that token and the person's role. Every table has Row Level
+-- Security switched on with no policies, so nothing can be read or written
+-- directly with the public key – only through these functions.
 -- =====================================================================
+
+create extension if not exists pgcrypto with schema extensions;
+
+-- New functions are private unless granted explicitly.
+alter default privileges in schema public revoke execute on functions from public, anon, authenticated;
 
 -- ---------- Types ----------------------------------------------------
 create type public.user_role      as enum ('staff', 'duty_manager', 'admin');
@@ -14,75 +23,39 @@ create type public.club_area      as enum (
   'gym_floor', 'pools', 'spa', 'courts', 'changing_rooms', 'cafe', 'plant_room', 'other'
 );
 
--- ---------- Profiles (one per login) ---------------------------------
-create table public.profiles (
-  id          uuid primary key references auth.users(id) on delete cascade,
-  full_name   text not null default '',
-  email       text not null,
-  role        public.user_role not null default 'staff',
-  active      boolean not null default true,
-  created_at  timestamptz not null default now()
+-- ---------- Accounts and sessions --------------------------------------
+create table public.staff (
+  id                    uuid primary key default gen_random_uuid(),
+  username              text not null unique check (username ~ '^[a-z0-9._-]{2,30}$'),
+  full_name             text not null default '',
+  role                  public.user_role not null default 'staff',
+  active                boolean not null default true,
+  password_hash         text not null,
+  must_change_password  boolean not null default true,
+  created_at            timestamptz not null default now(),
+  last_login_at         timestamptz
 );
 
--- Create a profile automatically whenever a user is added in Supabase Auth.
-create or replace function public.handle_new_user()
-returns trigger language plpgsql security definer set search_path = public as $$
-begin
-  insert into public.profiles (id, email, full_name)
-  values (new.id, new.email, coalesce(new.raw_user_meta_data->>'full_name', ''));
-  return new;
-end $$;
+create table public.sessions (
+  token_hash  text primary key,
+  staff_id    uuid not null references public.staff(id) on delete cascade,
+  expires     timestamptz not null
+);
 
-create trigger on_auth_user_created
-  after insert on auth.users
-  for each row execute function public.handle_new_user();
-
--- Helpers used by the security rules below.
-create or replace function public.my_role()
-returns public.user_role language sql stable security definer set search_path = public as $$
-  select role from public.profiles where id = auth.uid() and active
-$$;
-
-create or replace function public.is_active_user()
-returns boolean language sql stable security definer set search_path = public as $$
-  select exists (select 1 from public.profiles where id = auth.uid() and active)
-$$;
-
-create or replace function public.is_manager()
-returns boolean language sql stable security definer set search_path = public as $$
-  select coalesce(public.my_role() in ('duty_manager', 'admin'), false)
-$$;
-
-create or replace function public.is_admin()
-returns boolean language sql stable security definer set search_path = public as $$
-  select coalesce(public.my_role() = 'admin', false)
-$$;
-
--- Stop non-admins from promoting themselves or reactivating their account.
-create or replace function public.protect_profile_fields()
-returns trigger language plpgsql security definer set search_path = public as $$
-begin
-  -- auth.uid() is null when run from the SQL Editor / dashboard, which is allowed.
-  if auth.uid() is not null and not public.is_admin() then
-    new.role   := old.role;
-    new.active := old.active;
-    new.email  := old.email;
-  end if;
-  return new;
-end $$;
-
-create trigger profiles_protect_fields
-  before update on public.profiles
-  for each row execute function public.protect_profile_fields();
+create table public.login_attempts (
+  username      text primary key,
+  fails         integer not null default 0,
+  locked_until  timestamptz
+);
 
 -- ---------- Shift handovers ------------------------------------------
 create table public.handovers (
   id                      uuid primary key default gen_random_uuid(),
-  author_id               uuid not null references public.profiles(id) default auth.uid(),
+  author_id               uuid not null references public.staff(id),
   shift_date              date not null default current_date,
   shift_start             time,
   shift_end               time,
-  on_duty                 text not null default '',   -- who was on shift
+  on_duty                 text not null default '',
   summary                 text not null default '',
   actions_completed       text not null default '',
   member_incidents        text not null default '',
@@ -98,35 +71,34 @@ create table public.handover_actions (
   id            uuid primary key default gen_random_uuid(),
   handover_id   uuid not null references public.handovers(id) on delete cascade,
   description   text not null,
-  assignee_id   uuid references public.profiles(id),
+  assignee_id   uuid references public.staff(id),
   priority      public.priority_level not null default 'medium',
   status        public.action_status not null default 'open',
-  completed_by  uuid references public.profiles(id),
+  completed_by  uuid references public.staff(id),
   completed_at  timestamptz,
   created_at    timestamptz not null default now()
 );
 
 create table public.handover_acknowledgements (
   handover_id      uuid not null references public.handovers(id) on delete cascade,
-  user_id          uuid not null references public.profiles(id) default auth.uid(),
+  staff_id         uuid not null references public.staff(id),
   acknowledged_at  timestamptz not null default now(),
-  primary key (handover_id, user_id)
+  primary key (handover_id, staff_id)
 );
 
 -- ---------- Maintenance log ------------------------------------------
 create table public.maintenance_issues (
   id            uuid primary key default gen_random_uuid(),
   area          public.club_area not null,
-  location      text not null default '',     -- e.g. "Treadmill 4", "Ladies changing – shower 2"
+  location      text not null default '',
   title         text not null,
   description   text not null default '',
   priority      public.priority_level not null default 'medium',
   status        public.issue_status not null default 'open',
-  reported_by   uuid not null references public.profiles(id) default auth.uid(),
-  -- Flagging: a flagged issue emails the people in notification_recipients.
+  reported_by   uuid not null references public.staff(id),
   flagged       boolean not null default false,
   flag_reason   text not null default '',
-  flagged_by    uuid references public.profiles(id),
+  flagged_by    uuid references public.staff(id),
   flagged_at    timestamptz,
   resolved_at   timestamptz,
   created_at    timestamptz not null default now(),
@@ -136,13 +108,12 @@ create table public.maintenance_issues (
 create table public.maintenance_comments (
   id          uuid primary key default gen_random_uuid(),
   issue_id    uuid not null references public.maintenance_issues(id) on delete cascade,
-  author_id   uuid not null references public.profiles(id) default auth.uid(),
+  author_id   uuid not null references public.staff(id),
   body        text not null,
   created_at  timestamptz not null default now()
 );
 
--- Who gets emailed when an issue is flagged (you, the maintenance operative,
--- the assistant general manager…). Managed by admins in the app.
+-- Who gets emailed when an issue is flagged.
 create table public.notification_recipients (
   id          uuid primary key default gen_random_uuid(),
   name        text not null,
@@ -161,25 +132,52 @@ create table public.notification_log (
   sent_at     timestamptz not null default now()
 );
 
--- ---------- Timestamps ------------------------------------------------
-create or replace function public.touch_updated_at()
-returns trigger language plpgsql set search_path = public as $$
+-- ---------- Audit trail -----------------------------------------------
+create table public.audit_log (
+  id          bigint generated always as identity primary key,
+  table_name  text not null,
+  record_id   uuid,
+  action      text not null,
+  changed_by  uuid,
+  old_data    jsonb,
+  new_data    jsonb,
+  changed_at  timestamptz not null default now()
+);
+
+-- Who is making the change: set by _me() for the current request.
+create or replace function public._current_staff()
+returns uuid language sql stable set search_path = public as $$
+  select nullif(current_setting('app.staff_id', true), '')::uuid
+$$;
+
+create or replace function public.write_audit()
+returns trigger language plpgsql security definer set search_path = public as $$
+declare o jsonb := case when tg_op in ('UPDATE','DELETE') then to_jsonb(old) - 'password_hash' end;
+        n jsonb := case when tg_op in ('INSERT','UPDATE') then to_jsonb(new) - 'password_hash' end;
 begin
-  new.updated_at := now();
-  return new;
+  insert into public.audit_log (table_name, record_id, action, changed_by, old_data, new_data)
+  values (tg_table_name, coalesce((n->>'id')::uuid, (o->>'id')::uuid), tg_op, public._current_staff(), o, n);
+  return coalesce(new, old);
 end $$;
 
-create trigger handovers_touch before update on public.handovers
-  for each row execute function public.touch_updated_at();
-create trigger issues_touch before update on public.maintenance_issues
-  for each row execute function public.touch_updated_at();
+create trigger audit_staff              after insert or update or delete on public.staff              for each row execute function public.write_audit();
+create trigger audit_handovers          after insert or update or delete on public.handovers          for each row execute function public.write_audit();
+create trigger audit_handover_actions   after insert or update or delete on public.handover_actions   for each row execute function public.write_audit();
+create trigger audit_maintenance_issues after insert or update or delete on public.maintenance_issues for each row execute function public.write_audit();
+create trigger audit_recipients         after insert or update or delete on public.notification_recipients for each row execute function public.write_audit();
 
--- Fill in flag / resolve details automatically.
+create or replace function public.touch_updated_at()
+returns trigger language plpgsql set search_path = public as $$
+begin new.updated_at := now(); return new; end $$;
+
+create trigger handovers_touch before update on public.handovers          for each row execute function public.touch_updated_at();
+create trigger issues_touch    before update on public.maintenance_issues for each row execute function public.touch_updated_at();
+
 create or replace function public.issue_status_fields()
 returns trigger language plpgsql set search_path = public as $$
 begin
   if new.flagged and (tg_op = 'INSERT' or not old.flagged) then
-    new.flagged_by := auth.uid();
+    new.flagged_by := public._current_staff();
     new.flagged_at := now();
   end if;
   if new.status = 'resolved' and (tg_op = 'INSERT' or old.status <> 'resolved') then
@@ -193,43 +191,10 @@ end $$;
 create trigger issues_status_fields before insert or update on public.maintenance_issues
   for each row execute function public.issue_status_fields();
 
--- ---------- Audit trail -----------------------------------------------
--- Every insert / update / delete on the main tables is recorded here,
--- so edits are tracked rather than silently overwritten.
-create table public.audit_log (
-  id          bigint generated always as identity primary key,
-  table_name  text not null,
-  record_id   uuid,
-  action      text not null,
-  changed_by  uuid,
-  old_data    jsonb,
-  new_data    jsonb,
-  changed_at  timestamptz not null default now()
-);
-
-create or replace function public.write_audit()
-returns trigger language plpgsql security definer set search_path = public as $$
-begin
-  insert into public.audit_log (table_name, record_id, action, changed_by, old_data, new_data)
-  values (
-    tg_table_name,
-    coalesce((to_jsonb(new)->>'id')::uuid, (to_jsonb(old)->>'id')::uuid),
-    tg_op,
-    auth.uid(),
-    case when tg_op in ('UPDATE', 'DELETE') then to_jsonb(old) end,
-    case when tg_op in ('INSERT', 'UPDATE') then to_jsonb(new) end
-  );
-  return coalesce(new, old);
-end $$;
-
-create trigger audit_handovers          after insert or update or delete on public.handovers          for each row execute function public.write_audit();
-create trigger audit_handover_actions   after insert or update or delete on public.handover_actions   for each row execute function public.write_audit();
-create trigger audit_maintenance_issues after insert or update or delete on public.maintenance_issues for each row execute function public.write_audit();
-create trigger audit_profiles           after update or delete            on public.profiles           for each row execute function public.write_audit();
-create trigger audit_recipients         after insert or update or delete on public.notification_recipients for each row execute function public.write_audit();
-
--- ---------- Row Level Security (who can see / do what) ----------------
-alter table public.profiles                  enable row level security;
+-- ---------- Lock every table ---------------------------------------
+alter table public.staff                     enable row level security;
+alter table public.sessions                  enable row level security;
+alter table public.login_attempts            enable row level security;
 alter table public.handovers                 enable row level security;
 alter table public.handover_actions          enable row level security;
 alter table public.handover_acknowledgements enable row level security;
@@ -239,56 +204,248 @@ alter table public.notification_recipients   enable row level security;
 alter table public.notification_log          enable row level security;
 alter table public.audit_log                 enable row level security;
 
--- Profiles: everyone active can see the team list; you can edit your own name;
--- admins can change roles / deactivate people.
-create policy "profiles: read"        on public.profiles for select using (public.is_active_user() or id = auth.uid());
-create policy "profiles: update self" on public.profiles for update using (id = auth.uid()) with check (id = auth.uid());
-create policy "profiles: admin"       on public.profiles for update using (public.is_admin()) with check (public.is_admin());
+-- ---------- Internal helpers ---------------------------------------
+create or replace function public._hash(t text)
+returns text language sql immutable set search_path = public, extensions as $$
+  select encode(extensions.digest(coalesce(t, ''), 'sha256'), 'hex')
+$$;
 
--- Handovers: all active staff can read and write. Authors can edit their own;
--- duty managers and admins can edit any. Only admins can delete.
-create policy "handovers: read"   on public.handovers for select using (public.is_active_user());
-create policy "handovers: create" on public.handovers for insert with check (public.is_active_user() and author_id = auth.uid());
-create policy "handovers: edit"   on public.handovers for update using (public.is_active_user() and (author_id = auth.uid() or public.is_manager()));
-create policy "handovers: delete" on public.handovers for delete using (public.is_admin());
+create or replace function public._valid_password(p text)
+returns boolean language sql immutable as $$
+  select length(coalesce(p, '')) between 8 and 72
+$$;
 
-create policy "actions: read"   on public.handover_actions for select using (public.is_active_user());
-create policy "actions: create" on public.handover_actions for insert with check (public.is_active_user());
-create policy "actions: edit"   on public.handover_actions for update using (public.is_active_user());
-create policy "actions: delete" on public.handover_actions for delete using (public.is_manager());
+-- Checks a session token, extends it, records who is acting, returns the account.
+create or replace function public._me(p_token text)
+returns public.staff language plpgsql security definer set search_path = public, extensions as $$
+declare s public.sessions%rowtype; me public.staff%rowtype;
+begin
+  select * into s from public.sessions where token_hash = public._hash(p_token) and expires > now();
+  if not found then raise exception 'not_signed_in'; end if;
+  select * into me from public.staff where id = s.staff_id and active;
+  if not found then
+    delete from public.sessions where token_hash = s.token_hash;
+    raise exception 'not_signed_in';
+  end if;
+  update public.sessions set expires = now() + interval '12 hours'
+   where token_hash = s.token_hash and expires < now() + interval '11 hours';
+  perform set_config('app.staff_id', me.id::text, true);
+  return me;
+end $$;
 
-create policy "acks: read"   on public.handover_acknowledgements for select using (public.is_active_user());
-create policy "acks: create" on public.handover_acknowledgements for insert with check (public.is_active_user() and user_id = auth.uid());
+create or replace function public._is_manager(r public.user_role)
+returns boolean language sql immutable as $$ select r in ('duty_manager', 'admin') $$;
 
--- Maintenance: everyone can report, update and flag; only managers can delete.
-create policy "issues: read"   on public.maintenance_issues for select using (public.is_active_user());
-create policy "issues: create" on public.maintenance_issues for insert with check (public.is_active_user() and reported_by = auth.uid());
-create policy "issues: edit"   on public.maintenance_issues for update using (public.is_active_user());
-create policy "issues: delete" on public.maintenance_issues for delete using (public.is_manager());
+create or replace function public._staff_json(s public.staff)
+returns jsonb language sql stable as $$
+  select jsonb_build_object('id', s.id, 'username', s.username, 'full_name', s.full_name,
+    'role', s.role, 'must_change_password', s.must_change_password)
+$$;
 
-create policy "comments: read"   on public.maintenance_comments for select using (public.is_active_user());
-create policy "comments: create" on public.maintenance_comments for insert with check (public.is_active_user() and author_id = auth.uid());
+create or replace function public._start_session(p_staff uuid)
+returns text language plpgsql security definer set search_path = public, extensions as $$
+declare tok text := encode(extensions.gen_random_bytes(32), 'hex');
+begin
+  insert into public.sessions values (public._hash(tok), p_staff, now() + interval '12 hours');
+  perform set_config('app.staff_id', p_staff::text, true);
+  update public.staff set last_login_at = now() where id = p_staff;
+  return tok;
+end $$;
 
--- Email recipients: managers can see them, admins manage them.
-create policy "recipients: read"  on public.notification_recipients for select using (public.is_manager());
-create policy "recipients: admin" on public.notification_recipients for all using (public.is_admin()) with check (public.is_admin());
+-- ---------- Sign in / out -------------------------------------------
+create or replace function public.app_setup_needed()
+returns boolean language sql security definer set search_path = public as $$
+  select not exists (select 1 from public.staff)
+$$;
 
-create policy "notify log: read"  on public.notification_log for select using (public.is_manager());
-create policy "audit: read"       on public.audit_log        for select using (public.is_manager());
+-- Only works while there are no accounts at all: creates the first admin.
+create or replace function public.app_setup_first_admin(p_username text, p_full_name text, p_password text)
+returns jsonb language plpgsql security definer set search_path = public, extensions as $$
+declare u text := lower(trim(coalesce(p_username, ''))); me public.staff%rowtype;
+begin
+  lock table public.staff in exclusive mode;
+  if exists (select 1 from public.staff) then raise exception 'already_set_up'; end if;
+  if u !~ '^[a-z0-9._-]{2,30}$' then raise exception 'bad_username'; end if;
+  if not public._valid_password(p_password) then raise exception 'bad_password'; end if;
+  insert into public.staff (username, full_name, role, password_hash, must_change_password)
+  values (u, trim(coalesce(p_full_name, '')), 'admin', extensions.crypt(p_password, extensions.gen_salt('bf', 10)), false)
+  returning * into me;
+  return jsonb_build_object('token', public._start_session(me.id), 'staff', public._staff_json(me));
+end $$;
+
+create or replace function public.app_login(p_username text, p_password text)
+returns jsonb language plpgsql security definer set search_path = public, extensions as $$
+declare u text := lower(trim(coalesce(p_username, ''))); a public.login_attempts%rowtype; me public.staff%rowtype;
+begin
+  delete from public.sessions where expires < now();
+
+  select * into a from public.login_attempts where username = u;
+  if found and a.locked_until is not null and a.locked_until > now() then
+    return jsonb_build_object('error', 'locked');
+  end if;
+
+  select * into me from public.staff where username = u;
+  if not found or not me.active or me.password_hash <> extensions.crypt(coalesce(p_password, ''), me.password_hash) then
+    insert into public.login_attempts as t (username, fails) values (u, 1)
+      on conflict (username) do update
+      set fails = case when t.locked_until is not null and t.locked_until <= now() then 1 else t.fails + 1 end,
+          locked_until = case when (case when t.locked_until is not null and t.locked_until <= now() then 1 else t.fails + 1 end) >= 5
+                              then now() + interval '5 minutes' else null end;
+    -- returned (not raised) so the failed attempt is saved
+    return jsonb_build_object('error', 'invalid_login');
+  end if;
+
+  delete from public.login_attempts where username = u;
+  return jsonb_build_object('token', public._start_session(me.id), 'staff', public._staff_json(me));
+end $$;
+
+create or replace function public.app_logout(p_token text)
+returns void language sql security definer set search_path = public, extensions as $$
+  delete from public.sessions where token_hash = public._hash(p_token)
+$$;
+
+create or replace function public.app_whoami(p_token text)
+returns jsonb language plpgsql security definer set search_path = public, extensions as $$
+declare me public.staff%rowtype;
+begin
+  begin
+    me := public._me(p_token);
+  exception when others then return null;
+  end;
+  return public._staff_json(me);
+end $$;
+
+-- ---------- My account --------------------------------------------
+create or replace function public.app_change_password(p_token text, p_current text, p_new text)
+returns void language plpgsql security definer set search_path = public, extensions as $$
+declare me public.staff%rowtype := public._me(p_token);
+begin
+  if me.password_hash <> extensions.crypt(coalesce(p_current, ''), me.password_hash) then raise exception 'wrong_password'; end if;
+  if not public._valid_password(p_new) then raise exception 'bad_password'; end if;
+  update public.staff set password_hash = extensions.crypt(p_new, extensions.gen_salt('bf', 10)), must_change_password = false
+   where id = me.id;
+  -- sign out everywhere else
+  delete from public.sessions where staff_id = me.id and token_hash <> public._hash(p_token);
+end $$;
+
+create or replace function public.app_update_my_name(p_token text, p_full_name text)
+returns void language plpgsql security definer set search_path = public, extensions as $$
+declare me public.staff%rowtype := public._me(p_token);
+begin
+  update public.staff set full_name = trim(coalesce(p_full_name, '')) where id = me.id;
+end $$;
+
+-- ---------- Team (admin) --------------------------------------------
+-- Everyone signed in can see the team (for assigning actions); admins also see inactive accounts.
+create or replace function public.app_staff_list(p_token text)
+returns jsonb language plpgsql security definer set search_path = public, extensions as $$
+declare me public.staff%rowtype := public._me(p_token);
+begin
+  return coalesce((
+    select jsonb_agg(jsonb_build_object('id', s.id, 'username', s.username, 'full_name', s.full_name,
+             'role', s.role, 'active', s.active, 'created_at', s.created_at,
+             'last_login_at', case when me.role = 'admin' then s.last_login_at end)
+           order by s.active desc, lower(s.full_name), s.username)
+      from public.staff s
+     where s.active or me.role = 'admin'), '[]'::jsonb);
+end $$;
+
+create or replace function public.app_staff_create(p_token text, p_username text, p_full_name text, p_role public.user_role, p_temp_password text)
+returns uuid language plpgsql security definer set search_path = public, extensions as $$
+declare me public.staff%rowtype := public._me(p_token); u text := lower(trim(coalesce(p_username, ''))); new_id uuid;
+begin
+  if me.role <> 'admin' then raise exception 'forbidden'; end if;
+  if u !~ '^[a-z0-9._-]{2,30}$' then raise exception 'bad_username'; end if;
+  if exists (select 1 from public.staff where username = u) then raise exception 'username_taken'; end if;
+  if not public._valid_password(p_temp_password) then raise exception 'bad_password'; end if;
+  insert into public.staff (username, full_name, role, password_hash, must_change_password)
+  values (u, trim(coalesce(p_full_name, '')), coalesce(p_role, 'staff'),
+          extensions.crypt(p_temp_password, extensions.gen_salt('bf', 10)), true)
+  returning id into new_id;
+  return new_id;
+end $$;
+
+create or replace function public.app_staff_update(p_token text, p_id uuid, p_full_name text, p_role public.user_role, p_active boolean)
+returns void language plpgsql security definer set search_path = public, extensions as $$
+declare me public.staff%rowtype := public._me(p_token);
+begin
+  if me.role <> 'admin' then raise exception 'forbidden'; end if;
+  if p_id = me.id and (p_role <> 'admin' or not p_active) then raise exception 'cannot_change_self'; end if;
+  update public.staff set full_name = trim(coalesce(p_full_name, full_name)), role = p_role, active = p_active
+   where id = p_id;
+  if not p_active then delete from public.sessions where staff_id = p_id; end if;
+end $$;
+
+create or replace function public.app_staff_reset_password(p_token text, p_id uuid, p_temp_password text)
+returns void language plpgsql security definer set search_path = public, extensions as $$
+declare me public.staff%rowtype := public._me(p_token); u text;
+begin
+  if me.role <> 'admin' then raise exception 'forbidden'; end if;
+  if not public._valid_password(p_temp_password) then raise exception 'bad_password'; end if;
+  update public.staff set password_hash = extensions.crypt(p_temp_password, extensions.gen_salt('bf', 10)),
+         must_change_password = (id <> me.id)
+   where id = p_id returning username into u;
+  if u is null then raise exception 'not_found'; end if;
+  delete from public.sessions where staff_id = p_id and staff_id <> me.id;
+  delete from public.login_attempts where username = u;
+end $$;
+
+-- ---------- Email-alert recipients ----------------------------------
+create or replace function public.app_recipients_list(p_token text)
+returns jsonb language plpgsql security definer set search_path = public, extensions as $$
+declare me public.staff%rowtype := public._me(p_token);
+begin
+  if not public._is_manager(me.role) then raise exception 'forbidden'; end if;
+  return coalesce((select jsonb_agg(to_jsonb(r) order by r.name) from public.notification_recipients r), '[]'::jsonb);
+end $$;
+
+create or replace function public.app_recipient_save(p_token text, p_id uuid, p_name text, p_email text, p_job_title text, p_active boolean)
+returns uuid language plpgsql security definer set search_path = public, extensions as $$
+declare me public.staff%rowtype := public._me(p_token); rid uuid;
+begin
+  if me.role <> 'admin' then raise exception 'forbidden'; end if;
+  if coalesce(trim(p_name), '') = '' or coalesce(trim(p_email), '') !~ '^[^@[:space:]]+@[^@[:space:]]+\.[^@[:space:]]+$' then
+    raise exception 'bad_request';
+  end if;
+  if p_id is null then
+    insert into public.notification_recipients (name, email, job_title, active)
+    values (trim(p_name), lower(trim(p_email)), trim(coalesce(p_job_title, '')), coalesce(p_active, true))
+    returning id into rid;
+  else
+    update public.notification_recipients
+       set name = trim(p_name), email = lower(trim(p_email)), job_title = trim(coalesce(p_job_title, '')), active = coalesce(p_active, true)
+     where id = p_id returning id into rid;
+  end if;
+  return rid;
+end $$;
+
+create or replace function public.app_recipient_delete(p_token text, p_id uuid)
+returns void language plpgsql security definer set search_path = public, extensions as $$
+declare me public.staff%rowtype := public._me(p_token);
+begin
+  if me.role <> 'admin' then raise exception 'forbidden'; end if;
+  delete from public.notification_recipients where id = p_id;
+end $$;
+
+-- ---------- Who can call what ---------------------------------------
+-- Nothing is callable through the API unless listed here. Each app_*
+-- function checks the session token and role itself.
+revoke execute on all functions in schema public from public, anon, authenticated;
+grant execute on function
+  public.app_setup_needed(), public.app_setup_first_admin(text, text, text),
+  public.app_login(text, text), public.app_logout(text), public.app_whoami(text),
+  public.app_change_password(text, text, text), public.app_update_my_name(text, text),
+  public.app_staff_list(text), public.app_staff_create(text, text, text, public.user_role, text),
+  public.app_staff_update(text, uuid, text, public.user_role, boolean),
+  public.app_staff_reset_password(text, uuid, text),
+  public.app_recipients_list(text), public.app_recipient_save(text, uuid, text, text, text, boolean),
+  public.app_recipient_delete(text, uuid)
+  to anon, authenticated;
 
 -- ---------- Helpful indexes -------------------------------------------
+create index on public.sessions (staff_id);
 create index on public.handovers (shift_date desc, created_at desc);
 create index on public.handover_actions (status);
 create index on public.maintenance_issues (status, priority);
 create index on public.maintenance_issues (flagged) where flagged;
 create index on public.audit_log (table_name, record_id);
-
--- ---------- Lock down function access ----------------------------------
--- Trigger functions never need to be called directly.
-revoke execute on function public.handle_new_user(), public.protect_profile_fields(), public.write_audit()
-  from public, anon, authenticated;
--- Role helpers are only needed by signed-in users (inside the security rules).
-revoke execute on function public.my_role(), public.is_active_user(), public.is_manager(), public.is_admin()
-  from public, anon;
-grant execute on function public.my_role(), public.is_active_user(), public.is_manager(), public.is_admin()
-  to authenticated;

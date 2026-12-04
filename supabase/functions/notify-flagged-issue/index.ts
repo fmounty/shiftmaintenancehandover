@@ -6,9 +6,18 @@
 //   RESEND_API_KEY   – from resend.com
 //   EMAIL_FROM       – e.g. "Duty Handover <alerts@yourdomain.co.uk>"
 //   APP_URL          – the GitHub Pages address of the app
-// SUPABASE_URL, SUPABASE_ANON_KEY and SUPABASE_SERVICE_ROLE_KEY are provided automatically.
+// SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY are provided automatically.
+//
+// The app sends { token, issue_id }. The token is the app's own session token
+// (username + password login), checked here against public.sessions.
+// Deploy with "Verify JWT" OFF – this function does its own check.
 
 import { createClient } from "jsr:@supabase/supabase-js@2";
+
+async function sha256Hex(text: string) {
+  const buf = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(text));
+  return [...new Uint8Array(buf)].map((b) => b.toString(16).padStart(2, "0")).join("");
+}
 
 const cors = {
   "Access-Control-Allow-Origin": "*",
@@ -36,26 +45,25 @@ Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: cors });
 
   try {
-    // 1. Make sure the caller is a logged-in, active member of staff.
-    const authHeader = req.headers.get("Authorization") ?? "";
-    const userClient = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_ANON_KEY")!, {
-      global: { headers: { Authorization: authHeader } },
-    });
-    const { data: { user } } = await userClient.auth.getUser();
-    if (!user) return json({ error: "Not signed in" }, 401);
+    const { token, issue_id } = await req.json();
+    if (!token) return json({ error: "Not signed in" }, 401);
+    if (!issue_id) return json({ error: "issue_id is required" }, 400);
 
     const admin = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!);
 
-    const { data: caller } = await admin.from("profiles").select("full_name, active").eq("id", user.id).single();
+    // 1. Make sure the caller has a live session and an active account.
+    const { data: session } = await admin
+      .from("sessions").select("staff_id, expires")
+      .eq("token_hash", await sha256Hex(token)).gt("expires", new Date().toISOString()).maybeSingle();
+    if (!session) return json({ error: "Not signed in" }, 401);
+
+    const { data: caller } = await admin.from("staff").select("full_name, active").eq("id", session.staff_id).single();
     if (!caller?.active) return json({ error: "Account not active" }, 403);
 
     // 2. Load the issue and check it really is flagged.
-    const { issue_id } = await req.json();
-    if (!issue_id) return json({ error: "issue_id is required" }, 400);
-
     const { data: issue, error: issueErr } = await admin
       .from("maintenance_issues")
-      .select("*, reporter:profiles!maintenance_issues_reported_by_fkey(full_name), flagger:profiles!maintenance_issues_flagged_by_fkey(full_name)")
+      .select("*, reporter:staff!maintenance_issues_reported_by_fkey(full_name), flagger:staff!maintenance_issues_flagged_by_fkey(full_name)")
       .eq("id", issue_id)
       .single();
     if (issueErr || !issue) return json({ error: "Issue not found" }, 404);
