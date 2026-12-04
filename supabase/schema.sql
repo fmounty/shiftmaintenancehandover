@@ -20,7 +20,7 @@ create type public.priority_level as enum ('low', 'medium', 'high', 'urgent');
 create type public.issue_status   as enum ('open', 'in_progress', 'resolved');
 create type public.action_status  as enum ('open', 'done');
 create type public.club_area      as enum (
-  'gym_floor', 'pools', 'spa', 'courts', 'changing_rooms', 'cafe', 'plant_room', 'other'
+  'gym_floor', 'pools', 'spa', 'courts', 'changing_rooms', 'clubroom', 'plant_room', 'other'
 );
 
 -- ---------- Accounts and sessions --------------------------------------

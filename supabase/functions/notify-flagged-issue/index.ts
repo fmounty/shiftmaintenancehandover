@@ -26,7 +26,7 @@ const cors = {
 
 const AREA: Record<string, string> = {
   gym_floor: "Gym Floor", pools: "Pools", spa: "Spa", courts: "Courts",
-  changing_rooms: "Changing Rooms", cafe: "Café", plant_room: "Plant Room", other: "Other",
+  changing_rooms: "Changing Rooms", clubroom: "Clubroom", plant_room: "Plant Room", other: "Other",
 };
 
 const esc = (s: string) =>
