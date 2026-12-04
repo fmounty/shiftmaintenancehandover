@@ -145,3 +145,31 @@ grant execute on function
   public.app_issue_set_status(text, uuid, public.issue_status, text), public.app_issue_flag(text, uuid, boolean, text),
   public.app_issue_comment(text, uuid, text), public.app_issue_delete(text, uuid)
   to anon, authenticated;
+
+-- ---------- Email function support (no admin key needed) --------------
+create or replace function public.app_flag_email_payload(p_token text, p_issue uuid)
+returns jsonb language plpgsql security definer set search_path = public, extensions as $$
+declare me public.staff%rowtype := public._me(p_token); i public.maintenance_issues%rowtype;
+begin
+  select * into i from public.maintenance_issues where id = p_issue;
+  if not found then raise exception 'not_found'; end if;
+  if not i.flagged then raise exception 'not_flagged'; end if;
+  return jsonb_build_object(
+    'caller_name', me.full_name,
+    'issue', to_jsonb(i) || jsonb_build_object(
+       'reporter_name', (select full_name from public.staff where id = i.reported_by),
+       'flagger_name', (select full_name from public.staff where id = i.flagged_by)),
+    'recipients', coalesce((select jsonb_agg(email) from public.notification_recipients where active), '[]'::jsonb));
+end $$;
+
+create or replace function public.app_flag_email_log(p_token text, p_issue uuid, p_recipients text[], p_success boolean, p_detail text)
+returns void language plpgsql security definer set search_path = public, extensions as $$
+declare me public.staff%rowtype := public._me(p_token);
+begin
+  if not exists (select 1 from public.maintenance_issues where id = p_issue and flagged) then raise exception 'not_flagged'; end if;
+  insert into public.notification_log (issue_id, recipients, success, detail)
+  values (p_issue, coalesce(p_recipients, '{}'), coalesce(p_success, false), left(coalesce(p_detail, ''), 500));
+end $$;
+
+grant execute on function public.app_flag_email_payload(text, uuid), public.app_flag_email_log(text, uuid, text[], boolean, text)
+  to anon, authenticated;

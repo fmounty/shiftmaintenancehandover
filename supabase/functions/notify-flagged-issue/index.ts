@@ -1,23 +1,16 @@
 // Supabase Edge Function: notify-flagged-issue
 // Called by the app when someone flags a maintenance issue.
-// Emails everyone in the notification_recipients table using Resend.
+// Emails everyone on the Email alerts list using Resend.
 //
-// Secrets it needs (set in Supabase → Edge Functions → Secrets):
-//   RESEND_API_KEY   – from resend.com
-//   EMAIL_FROM       – e.g. "Management Hub <alerts@yourdomain.co.uk>"
-//   APP_URL          – the GitHub Pages address of the app
-// SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY are provided automatically.
+// Secrets it needs (Supabase → Edge Functions → Secrets):
+//   RESEND_API_KEY – from resend.com
+//   EMAIL_FROM     – e.g. "Management Hub <alerts@yourdomain.co.uk>"
+//   APP_URL        – the GitHub Pages address of the app
 //
-// The app sends { token, issue_id }. The token is the app's own session token
-// (username + password login), checked here against public.sessions.
-// Deploy with "Verify JWT" OFF – this function does its own check.
-
-import { createClient } from "jsr:@supabase/supabase-js@2";
-
-async function sha256Hex(text: string) {
-  const buf = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(text));
-  return [...new Uint8Array(buf)].map((b) => b.toString(16).padStart(2, "0")).join("");
-}
+// The app sends { token, issue_id } with its public key. This function never uses
+// an admin key: it calls the database's app_flag_email_payload / app_flag_email_log
+// functions with the caller's own session token, so it can only do what they can.
+// Deploy with "Verify JWT" OFF – the token check happens in the database.
 
 const cors = {
   "Access-Control-Allow-Origin": "*",
@@ -49,70 +42,83 @@ Deno.serve(async (req) => {
     if (!token) return json({ error: "Not signed in" }, 401);
     if (!issue_id) return json({ error: "issue_id is required" }, 400);
 
-    const admin = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!);
+    const apikey = req.headers.get("apikey") ?? Deno.env.get("SUPABASE_ANON_KEY") ?? "";
+    const rpc = async (fn: string, args: Record<string, unknown>) => {
+      const r = await fetch(`${Deno.env.get("SUPABASE_URL")}/rest/v1/rpc/${fn}`, {
+        method: "POST",
+        headers: { apikey, "Content-Type": "application/json" },
+        body: JSON.stringify(args),
+      });
+      const body = await r.json().catch(() => null);
+      return { ok: r.ok, body };
+    };
 
-    // 1. Make sure the caller has a live session and an active account.
-    const { data: session } = await admin
-      .from("sessions").select("staff_id, expires")
-      .eq("token_hash", await sha256Hex(token)).gt("expires", new Date().toISOString()).maybeSingle();
-    if (!session) return json({ error: "Not signed in" }, 401);
+    // 1. The database checks the session and returns the issue and who to email.
+    const p = await rpc("app_flag_email_payload", { p_token: token, p_issue: issue_id });
+    if (!p.ok) {
+      const msg = String(p.body?.message ?? "");
+      if (msg.includes("not_signed_in")) return json({ error: "Not signed in" }, 401);
+      if (msg.includes("not_flagged")) return json({ error: "Issue is not flagged" }, 400);
+      if (msg.includes("not_found")) return json({ error: "Issue not found" }, 404);
+      return json({ error: "Could not load the issue", detail: msg }, 500);
+    }
+    const { caller_name, issue, recipients } = p.body as { caller_name: string; issue: any; recipients: string[] };
+    const log = (to: string[], success: boolean, detail: string) =>
+      rpc("app_flag_email_log", { p_token: token, p_issue: issue_id, p_recipients: to, p_success: success, p_detail: detail });
 
-    const { data: caller } = await admin.from("staff").select("full_name, active").eq("id", session.staff_id).single();
-    if (!caller?.active) return json({ error: "Account not active" }, 403);
-
-    // 2. Load the issue and check it really is flagged.
-    const { data: issue, error: issueErr } = await admin
-      .from("maintenance_issues")
-      .select("*, reporter:staff!maintenance_issues_reported_by_fkey(full_name), flagger:staff!maintenance_issues_flagged_by_fkey(full_name)")
-      .eq("id", issue_id)
-      .single();
-    if (issueErr || !issue) return json({ error: "Issue not found" }, 404);
-    if (!issue.flagged) return json({ error: "Issue is not flagged" }, 400);
-
-    // 3. Who to email.
-    const { data: recipients } = await admin.from("notification_recipients").select("name, email").eq("active", true);
-    const to = (recipients ?? []).map((r) => r.email);
-    if (to.length === 0) {
-      await admin.from("notification_log").insert({ issue_id, recipients: [], success: false, detail: "No active recipients set up" });
-      return json({ error: "No email recipients have been set up yet" }, 400);
+    if (!recipients.length) {
+      await log([], false, "No one is on the Email alerts list");
+      return json({ error: "No one is on the Email alerts list yet (Admin → Email alerts)" }, 400);
+    }
+    if (!Deno.env.get("RESEND_API_KEY") || !Deno.env.get("EMAIL_FROM")) {
+      await log(recipients, false, "RESEND_API_KEY or EMAIL_FROM secret not set");
+      return json({ error: "Email isn't set up yet (Resend secrets missing in Supabase)" }, 500);
     }
 
-    // 4. Build and send the email.
+    // 2. Build and send the email.
     const appUrl = Deno.env.get("APP_URL") ?? "";
     const link = appUrl ? `${appUrl.replace(/\/$/, "")}/#/maintenance/${issue.id}` : "";
-    const subject = `⚑ Flagged maintenance issue: ${issue.title} (${AREA[issue.area] ?? issue.area}, ${issue.priority.toUpperCase()})`;
+    const area = AREA[issue.area] ?? issue.area;
+    const subject = `⚑ Flagged: ${issue.title} (${area}, ${String(issue.priority).toUpperCase()})`;
 
     const row = (label: string, value: string) =>
-      `<tr><td style="padding:6px 12px 6px 0;color:#555;vertical-align:top;white-space:nowrap"><strong>${label}</strong></td><td style="padding:6px 0">${value}</td></tr>`;
+      `<tr><td style="padding:6px 14px 6px 0;color:#55707f;vertical-align:top;white-space:nowrap"><strong>${label}</strong></td><td style="padding:6px 0">${value}</td></tr>`;
 
     const html = `
-      <div style="font-family:Arial,Helvetica,sans-serif;font-size:15px;color:#1a1a1a;max-width:600px">
-        <h2 style="margin:0 0 4px">Maintenance issue flagged</h2>
-        <p style="margin:0 0 16px;color:#555">Flagged by ${esc(issue.flagger?.full_name || caller.full_name || "a member of staff")} on ${ukDateTime(issue.flagged_at ?? new Date().toISOString())}</p>
-        <table style="border-collapse:collapse">
-          ${row("Issue", esc(issue.title))}
-          ${row("Area", esc(AREA[issue.area] ?? issue.area))}
-          ${issue.location ? row("Location", esc(issue.location)) : ""}
-          ${row("Priority", esc(issue.priority.toUpperCase()))}
-          ${row("Status", esc(issue.status.replace("_", " ")))}
-          ${issue.flag_reason ? row("Why flagged", esc(issue.flag_reason)) : ""}
-          ${issue.description ? row("Details", esc(issue.description).replace(/\n/g, "<br>")) : ""}
-          ${row("Reported by", esc(issue.reporter?.full_name ?? ""))}
-        </table>
-        ${link ? `<p style="margin-top:20px"><a href="${link}" style="background:#1f4e79;color:#fff;padding:10px 16px;border-radius:6px;text-decoration:none">View issue</a></p>` : ""}
+      <div style="font-family:Arial,Helvetica,sans-serif;font-size:15px;color:#13232e;max-width:600px">
+        <div style="background:#0e2a3b;color:#fff;padding:16px 20px;border-radius:10px 10px 0 0">
+          <div style="font-size:13px;color:#5cc8d7;font-weight:bold">Management Hub, Newbury</div>
+          <div style="font-size:20px;font-weight:bold;margin-top:4px">Maintenance issue flagged</div>
+        </div>
+        <div style="border:1px solid #d7e3e8;border-top:5px solid #e5484d;padding:18px 20px;border-radius:0 0 10px 10px">
+          <p style="margin:0 0 14px;color:#55707f">Flagged by ${esc(issue.flagger_name || caller_name || "a member of staff")} on ${ukDateTime(issue.flagged_at ?? new Date().toISOString())}</p>
+          <table style="border-collapse:collapse">
+            ${row("Issue", `<strong>${esc(issue.title)}</strong>`)}
+            ${row("Area", esc(area))}
+            ${issue.location ? row("Location", esc(issue.location)) : ""}
+            ${row("Priority", esc(String(issue.priority).toUpperCase()))}
+            ${issue.flag_reason ? row("Why flagged", esc(issue.flag_reason)) : ""}
+            ${issue.description ? row("Details", esc(issue.description).replace(/\n/g, "<br>")) : ""}
+            ${row("Reported by", esc(issue.reporter_name ?? ""))}
+          </table>
+          ${link ? `<p style="margin:22px 0 4px"><a href="${link}" style="background:#1f6f8b;color:#fff;padding:11px 18px;border-radius:8px;text-decoration:none;font-weight:bold">Open the issue</a></p>` : ""}
+        </div>
       </div>`;
 
     const res = await fetch("https://api.resend.com/emails", {
       method: "POST",
       headers: { Authorization: `Bearer ${Deno.env.get("RESEND_API_KEY")}`, "Content-Type": "application/json" },
-      body: JSON.stringify({ from: Deno.env.get("EMAIL_FROM"), to, subject, html }),
+      body: JSON.stringify({ from: Deno.env.get("EMAIL_FROM"), to: recipients, subject, html }),
     });
     const detail = await res.text();
+    await log(recipients, res.ok, detail);
 
-    await admin.from("notification_log").insert({ issue_id, recipients: to, success: res.ok, detail: detail.slice(0, 500) });
-
-    if (!res.ok) return json({ error: "Email could not be sent", detail }, 502);
-    return json({ sent_to: to });
+    if (!res.ok) {
+      let reason = detail;
+      try { reason = JSON.parse(detail).message ?? detail; } catch { /* keep text */ }
+      return json({ error: `Resend refused it: ${reason}` }, 502);
+    }
+    return json({ sent_to: recipients });
   } catch (e) {
     return json({ error: String(e) }, 500);
   }
