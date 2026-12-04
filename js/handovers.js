@@ -1,7 +1,7 @@
 // Step 2 – shift handovers: list, write/edit, read and acknowledge, open actions.
 
-import { rpc } from './supabase.js?v=12';
-import { esc, toast, friendlyError, ukDate, ukTime, ukDateTime, PRIORITY_LABELS, priorityBadge } from './utils.js?v=12';
+import { rpc } from './supabase.js?v=13';
+import { esc, toast, friendlyError, ukDate, ukTime, ukDateTime, PRIORITY_LABELS, priorityBadge } from './utils.js?v=13';
 
 const NEED_TO_KNOW = [
   ['member_incidents', 'Member incidents', 'Complaints, accidents, behaviour, anything involving a member'],

@@ -1,7 +1,7 @@
 // Step 3 – maintenance log: report, track Open → In Progress → Resolved, comment, flag (emails managers).
 
-import { rpc, notifyFlaggedIssue } from './supabase.js?v=12';
-import { esc, toast, friendlyError, ukDate, ukDateTime, AREA_LABELS, PRIORITY_LABELS, STATUS_LABELS, priorityBadge } from './utils.js?v=12';
+import { rpc, notifyFlaggedIssue } from './supabase.js?v=13';
+import { esc, toast, friendlyError, ukDate, ukDateTime, AREA_LABELS, PRIORITY_LABELS, STATUS_LABELS, priorityBadge } from './utils.js?v=13';
 
 const FILTERS = [['open', 'Open'], ['flagged', 'Flagged'], ['resolved', 'Resolved'], ['all', 'All']];
 const STEPS = ['open', 'in_progress', 'resolved'];
@@ -67,9 +67,8 @@ async function listView(el, me, { area }) {
     try { list = await rpc('app_issue_list', { p_filter: state.filter, p_area: state.area || null }); } catch (err) { return errorBox(box, err); }
     if (!list.length) {
       const where = state.area ? ` in ${AREA_LABELS[state.area]}` : '';
-      box.innerHTML = state.filter === 'open' || state.filter === 'flagged'
-        ? `<div class="all-clear">✓ No ${state.filter === 'flagged' ? 'flagged' : 'open'} issues${where}.</div>`
-        : `<div class="empty"><p>Nothing here yet${where}.</p></div>`;
+      const msg = { open: 'No open issues', flagged: 'No flagged issues', resolved: 'No resolved issues yet', all: 'No issues logged yet' }[state.filter];
+      box.innerHTML = `<div class="all-clear">✓ ${msg}${where}.</div>`;
       return;
     }
     box.innerHTML = `<div class="issue-list">${list.map((i) => `
