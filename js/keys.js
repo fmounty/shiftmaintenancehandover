@@ -5,8 +5,8 @@
 //   #/keys/lend[/id]  lend a key (optionally a particular one)
 //   #/keys/loan/id    one loan, with the contractor's signature
 
-import { rpc } from './supabase.js?v=23';
-import { esc, toast, friendlyError, ukDate, ukTime, ukDateTime, AREA_LABELS } from './utils.js?v=23';
+import { rpc } from './supabase.js?v=24';
+import { esc, toast, friendlyError, ukDate, ukTime, ukDateTime, AREA_LABELS } from './utils.js?v=24';
 
 const telHref = (p) => `tel:${String(p).replace(/[^\d+]/g, '')}`;
 

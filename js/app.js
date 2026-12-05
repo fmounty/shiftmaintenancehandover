@@ -2,23 +2,23 @@
 // Step 1: username + password logins, roles, app layout, team admin and email recipients.
 // Handovers, maintenance and the dashboard are filled in by later steps.
 
-import { rpc, getToken, setToken, isConfigured, callFunction } from './supabase.js?v=23';
-import { APP_NAME, SITE_NAME } from './config.js?v=23';
-import { viewHandovers } from './handovers.js?v=23';
-import { viewMaintenance } from './maintenance.js?v=23';
-import { viewNotices, noticeCard, bindNoticeCards } from './notices.js?v=23';
-import { viewBriefing } from './briefing.js?v=23';
-import { viewInsights } from './insights.js?v=23';
-import { viewPlanned, plannedPanelHtml, bindJobCards } from './planned.js?v=23';
-import { initSearch, openSearch, shortcutLabel } from './search.js?v=23';
-import { viewHistory } from './history.js?v=23';
-import { getThemePref, setThemePref } from './theme.js?v=23';
-import { initOffline } from './offline.js?v=23';
-import { viewReport } from './report.js?v=23';
-import { viewKeys, keysPanelHtml } from './keys.js?v=23';
-import { setOutboxUser, flushOutbox, outbox } from './outbox.js?v=23';
-import { accountPushCard, adminPushCard } from './push.js?v=23';
-import { esc, toast, friendlyError, ukDate, ukTime, ukDateTime, ROLE_LABELS, AREA_LABELS, PRIORITY_LABELS } from './utils.js?v=23';
+import { rpc, getToken, setToken, isConfigured, callFunction } from './supabase.js?v=24';
+import { APP_NAME, SITE_NAME } from './config.js?v=24';
+import { viewHandovers } from './handovers.js?v=24';
+import { viewMaintenance } from './maintenance.js?v=24';
+import { viewNotices, noticeCard, bindNoticeCards } from './notices.js?v=24';
+import { viewBriefing } from './briefing.js?v=24';
+import { viewInsights } from './insights.js?v=24';
+import { viewPlanned, plannedPanelHtml, bindJobCards } from './planned.js?v=24';
+import { initSearch, openSearch, shortcutLabel } from './search.js?v=24';
+import { viewHistory } from './history.js?v=24';
+import { getThemePref, setThemePref } from './theme.js?v=24';
+import { initOffline } from './offline.js?v=24';
+import { viewReport } from './report.js?v=24';
+import { viewKeys, keysPanelHtml } from './keys.js?v=24';
+import { setOutboxUser, flushOutbox, outbox } from './outbox.js?v=24';
+import { accountPushCard, adminPushCard } from './push.js?v=24';
+import { esc, toast, friendlyError, ukDate, ukTime, ukDateTime, ROLE_LABELS, AREA_LABELS, PRIORITY_LABELS } from './utils.js?v=24';
 
 const app = document.getElementById('app');
 const state = { me: null, pulse: null, pulseTimer: null };
@@ -520,13 +520,39 @@ async function viewDashboard(el) {
       ${stat('#/handovers/actions', d.my_actions, d.my_actions === 1 ? 'Action assigned to you' : 'Actions assigned to you', 'warm')}
       ${stat('#/history/maintenance', d.resolved_this_week, 'Fixed in the last 7 days')}
     </div>
-    <div class="dash-cols">
-      <div>${handoverPanel}${keysLate ? keysPanelHtml(keysOut) : ''}${attentionPanel}</div>
-      <div>${keysLate ? '' : keysPanelHtml(keysOut)}${plannedPanelHtml(planned)}${clubPanel}${noticePanel}${crewPanel}</div>
+    <div class="dash-cols" id="dashCols">
+      <div class="dash-col">${handoverPanel}${keysLate ? keysPanelHtml(keysOut) : ''}${attentionPanel}${keysLate ? '' : keysPanelHtml(keysOut)}${plannedPanelHtml(planned)}${clubPanel}${noticePanel}${crewPanel}</div>
+      <div class="dash-col"></div>
     </div>`;
+  balanceDashboard();
   bindNoticeCards(el.querySelector('#dashBody'), unread, () => viewDashboard(el));
   bindJobCards(el.querySelector('#dashBody'), () => viewDashboard(el));
 }
+
+// Spread the dashboard panels over the two columns so neither runs much longer
+// than the other. Panels keep their order of importance: each one goes into
+// whichever column is shorter at that point, then the last panel in each column
+// stretches so both columns finish level. One column on narrow screens.
+function balanceDashboard() {
+  const wrap = document.getElementById('dashCols');
+  if (!wrap) return;
+  const [left, right] = wrap.querySelectorAll(':scope > .dash-col');
+  const panels = [...wrap.querySelectorAll(':scope > .dash-col > .panel')];
+  panels.forEach((p) => { p.classList.remove('dash-fill'); left.appendChild(p); });
+  // How far down a column its panels reach (the columns themselves stretch to match).
+  const filled = (c) => (c.lastElementChild ? c.lastElementChild.getBoundingClientRect().bottom - c.getBoundingClientRect().top : 0);
+  const twoCols = getComputedStyle(wrap).gridTemplateColumns.split(' ').length > 1;
+  if (twoCols) {
+    panels.forEach((p) => left.removeChild(p));
+    panels.forEach((p, i) => {
+      const target = i === 0 ? left : (filled(left) <= filled(right) ? left : right);
+      target.appendChild(p);
+    });
+  }
+  [left, right].forEach((c) => c.lastElementChild?.classList.add('dash-fill'));
+}
+let dashResizeTimer;
+window.addEventListener('resize', () => { clearTimeout(dashResizeTimer); dashResizeTimer = setTimeout(balanceDashboard, 150); });
 
 function viewAccount(el) {
   const pref = getThemePref();

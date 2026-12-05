@@ -186,7 +186,10 @@ table.list th { font-size: .85rem; color: var(--muted); font-weight: 700; }
   .dash-hero .lane-rope { margin: 0 -1rem; }
 }
 
-.dash-cols { display: grid; grid-template-columns: 1.35fr 1fr; gap: 1.25rem; align-items: start; }
+.dash-cols { display: grid; grid-template-columns: 1.35fr 1fr; gap: 1.25rem; align-items: stretch; }
+.dash-col { display: flex; flex-direction: column; min-width: 0; }
+.dash-col > .panel.dash-fill { flex: 1 1 auto; }
+.dash-col:empty { display: none; }
 @media (max-width: 900px) { .dash-cols { grid-template-columns: 1fr; } }
 .panel { background: var(--paper); border: 1px solid var(--line); border-radius: var(--r-lg); margin-bottom: 1.25rem; overflow: hidden; }
 .panel-head { display: flex; align-items: baseline; justify-content: space-between; gap: 1rem; padding: 1rem 1.25rem .25rem; }
