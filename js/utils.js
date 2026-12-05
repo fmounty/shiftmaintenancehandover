@@ -48,6 +48,8 @@ const ERRORS = {
   invalid_login: 'Username or password is incorrect.',
   locked: 'Too many attempts. Please wait 5 minutes and try again.',
   not_signed_in: 'Your session has ended. Please sign in again.',
+  offline_read: "You're offline and this page hasn't been opened on this device before. It'll load once you're back on signal.",
+  offline_write: "You're offline, so this wasn't saved. Try again once you're back on signal.",
   wrong_password: 'Your current password is incorrect.',
   bad_password: 'Passwords must be 8–72 characters long.',
   bad_username: 'Usernames must be 2–30 characters: lowercase letters, numbers, dots, dashes or underscores.',
@@ -56,6 +58,7 @@ const ERRORS = {
   cannot_change_self: "You can't remove your own admin role or deactivate yourself.",
   already_set_up: 'The app has already been set up. Please sign in.',
   bad_request: 'Please check the details and try again.',
+  push_not_set_up: "Phone notifications aren't switched on for the club yet.",
   not_found: 'That record no longer exists.',
   too_many_photos: 'That issue already has the maximum of 6 photos.',
 };

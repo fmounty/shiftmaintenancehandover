@@ -2,18 +2,20 @@
 // Step 1: username + password logins, roles, app layout, team admin and email recipients.
 // Handovers, maintenance and the dashboard are filled in by later steps.
 
-import { rpc, getToken, setToken, isConfigured } from './supabase.js?v=17';
-import { APP_NAME, SITE_NAME } from './config.js?v=17';
-import { viewHandovers } from './handovers.js?v=17';
-import { viewMaintenance } from './maintenance.js?v=17';
-import { viewNotices, noticeCard, bindNoticeCards } from './notices.js?v=17';
-import { viewBriefing } from './briefing.js?v=17';
-import { viewInsights } from './insights.js?v=17';
-import { viewPlanned, plannedPanelHtml, bindJobCards } from './planned.js?v=17';
-import { initSearch, openSearch, shortcutLabel } from './search.js?v=17';
-import { viewHistory } from './history.js?v=17';
-import { getThemePref, setThemePref } from './theme.js?v=17';
-import { esc, toast, friendlyError, ukDate, ukTime, ukDateTime, ROLE_LABELS, AREA_LABELS, PRIORITY_LABELS } from './utils.js?v=17';
+import { rpc, getToken, setToken, isConfigured, callFunction } from './supabase.js?v=18';
+import { APP_NAME, SITE_NAME } from './config.js?v=18';
+import { viewHandovers } from './handovers.js?v=18';
+import { viewMaintenance } from './maintenance.js?v=18';
+import { viewNotices, noticeCard, bindNoticeCards } from './notices.js?v=18';
+import { viewBriefing } from './briefing.js?v=18';
+import { viewInsights } from './insights.js?v=18';
+import { viewPlanned, plannedPanelHtml, bindJobCards } from './planned.js?v=18';
+import { initSearch, openSearch, shortcutLabel } from './search.js?v=18';
+import { viewHistory } from './history.js?v=18';
+import { getThemePref, setThemePref } from './theme.js?v=18';
+import { initOffline } from './offline.js?v=18';
+import { accountPushCard, adminPushCard } from './push.js?v=18';
+import { esc, toast, friendlyError, ukDate, ukTime, ukDateTime, ROLE_LABELS, AREA_LABELS, PRIORITY_LABELS } from './utils.js?v=18';
 
 const app = document.getElementById('app');
 const state = { me: null, pulse: null, pulseTimer: null };
@@ -30,12 +32,31 @@ async function start() {
   window.addEventListener('hashchange', render);
   initSearch(() => (state.me && !state.me.must_change_password ? state.me : null));
 
+  initOffline(backOnline);
+
   if (getToken()) {
-    try { state.me = await rpc('app_whoami'); } catch { state.me = null; }
-    if (!state.me) setToken(null);
+    try {
+      state.me = await rpc('app_whoami');
+      if (!state.me) setToken(null);
+    } catch {
+      state.me = null; // offline with nothing saved: keep the session for when signal returns
+    }
   }
   render();
   startPulse();
+}
+
+// Signal is back: catch up without throwing away anything half-typed.
+async function backOnline() {
+  if (!state.me && getToken()) {
+    try { state.me = await rpc('app_whoami'); } catch { /* still not reachable */ }
+    if (state.me) return render();
+  }
+  if (!state.me) return;
+  const view = document.getElementById('view');
+  if (currentPath().path === '/' && view) routes['/'].view(view, []);
+  else document.getElementById('livePill')?.removeAttribute('hidden');
+  pulse();
 }
 
 // ---------------------------------------------------------------- Live updates
@@ -119,7 +140,7 @@ const routes = {
   '/notices': { title: 'Notice board', view: (el, rest) => viewNotices(el, rest, state.me) },
   '/account': { title: 'My account', view: viewAccount },
   '/admin/team': { title: 'Team', view: viewTeam, admin: true },
-  '/admin/recipients': { title: 'Email alerts', view: viewRecipients, admin: true },
+  '/admin/recipients': { title: 'Alerts', view: viewRecipients, admin: true },
 };
 
 function currentPath() {
@@ -166,7 +187,7 @@ function shell(path) {
         ${link('/history', 'History')}
         ${isManager() ? link('/insights', 'Insights') : ''}
         ${link('/account', 'My account')}
-        ${isAdmin() ? `<div class="section">Admin</div>${link('/admin/team', 'Team')}${link('/admin/recipients', 'Email alerts')}` : ''}
+        ${isAdmin() ? `<div class="section">Admin</div>${link('/admin/team', 'Team')}${link('/admin/recipients', 'Alerts')}` : ''}
       </nav>
       <main id="view"></main>
     </div>
@@ -503,6 +524,7 @@ function viewAccount(el) {
         <p><button class="btn" type="submit">Save name</button></p>
       </form>
     </div>
+    <div class="card" id="pushCard"></div>
     <div class="card">
       <h2>Change password</h2>
       <form id="pwForm">
@@ -517,6 +539,7 @@ function viewAccount(el) {
     </div>`;
 
   el.querySelectorAll('input[name=theme]').forEach((r) => r.onchange = () => setThemePref(r.value));
+  accountPushCard(el.querySelector('#pushCard'));
   el.querySelector('#nameForm').onsubmit = async (e) => {
     e.preventDefault();
     const full_name = el.querySelector('#fullName').value.trim();
@@ -649,9 +672,10 @@ async function viewTeam(el) {
 
 async function viewRecipients(el) {
   el.innerHTML = `
-    <h1>Email alerts</h1>
-    <p class="muted">When a maintenance issue is flagged, an email goes to everyone switched on in this list
-      (for example you, the maintenance operative and the assistant general manager).</p>
+    <h1>Email and phone alerts</h1>
+    <p class="muted">When a maintenance issue is flagged, an email goes to everyone with alerts switched on in this list
+      (for example you, the maintenance operative and the assistant general manager).
+      People with Daily summary on also get a round-up of the last 24 hours at 07:00 every morning.</p>
     <div class="card">
       <h2>Add a recipient</h2>
       <form id="addForm" class="grid">
@@ -661,7 +685,12 @@ async function viewRecipients(el) {
         <div style="align-self:end"><button class="btn block" type="submit">Add</button></div>
       </form>
     </div>
-    <div class="card table-wrap" id="list"><p class="muted">Loading…</p></div>`;
+    <div class="card table-wrap" id="list"><p class="muted">Loading…</p></div>
+    <div class="card" id="summaryCard"><h2>Daily summary</h2><p class="muted">Loading…</p></div>
+    <div class="card" id="adminPush"><h2>Phone notifications</h2><p class="muted">Loading…</p></div>`;
+
+  summaryCard(el.querySelector('#summaryCard'));
+  adminPushCard(el.querySelector('#adminPush'));
 
   el.querySelector('#addForm').onsubmit = async (e) => {
     e.preventDefault();
@@ -682,11 +711,12 @@ async function viewRecipients(el) {
 
   box.innerHTML = `
     <table class="list">
-      <thead><tr><th>Name</th><th>Job title</th><th>Email</th><th>Receives alerts</th><th></th></tr></thead>
+      <thead><tr><th>Name</th><th>Job title</th><th>Email</th><th>Flag alerts</th><th>Daily summary</th><th></th></tr></thead>
       <tbody>${data.map((r) => `
         <tr data-id="${r.id}">
           <td>${esc(r.name)}</td><td>${esc(r.job_title)}</td><td>${esc(r.email)}</td>
           <td><button class="btn small ${r.active ? '' : 'secondary'} toggle">${r.active ? 'Yes' : 'Paused'}</button></td>
+          <td><button class="btn small ${r.active && r.daily_summary ? '' : 'secondary'} summary" ${r.active ? '' : 'disabled title="Switch alerts on first"'}>${r.daily_summary ? 'Yes' : 'No'}</button></td>
           <td><button class="btn small secondary remove">Remove</button></td>
         </tr>`).join('')}
       </tbody>
@@ -700,12 +730,40 @@ async function viewRecipients(el) {
       viewRecipients(el);
     } catch (err) { toast(friendlyError(err), 'error'); }
   });
+  box.querySelectorAll('button.summary').forEach((btn) => btn.onclick = async () => {
+    const r = find(btn);
+    try { await rpc('app_recipient_set_summary', { p_id: r.id, p_on: !r.daily_summary }); viewRecipients(el); }
+    catch (err) { toast(friendlyError(err), 'error'); }
+  });
   box.querySelectorAll('button.remove').forEach((btn) => btn.onclick = async () => {
     const r = find(btn);
     if (!confirm(`Remove ${r.name} from email alerts?`)) return;
     try { await rpc('app_recipient_delete', { p_id: r.id }); viewRecipients(el); }
     catch (err) { toast(friendlyError(err), 'error'); }
   });
+}
+
+async function summaryCard(box) {
+  let st;
+  try { st = await rpc('app_daily_summary_status'); } catch (err) { box.innerHTML = `<h2>Daily summary</h2><div class="alert error">${esc(friendlyError(err))}</div>`; return; }
+  box.innerHTML = `
+    <div class="summary-box">
+      <div>
+        <h2>Daily summary</h2>
+        <p class="muted" style="margin:0">${st.scheduled ? '<span class="pill ok">On</span> Sends at 07:00 every day' : '<span class="pill off">Not scheduled</span>'}:
+          handovers, new and fixed issues, anything flagged or urgent, overdue planned jobs and new notices.</p>
+      </div>
+      <button class="btn secondary" id="sendNow">Send it now</button>
+    </div>
+    ${st.recent.length ? `<ul class="summary-recent">${st.recent.map((r) => `
+      <li>${r.success ? '✓' : '✗'} ${ukDateTime(r.sent_at)}, ${r.success ? `sent to ${r.count} ${r.count === 1 ? 'person' : 'people'}` : esc(r.detail.replace(/^Daily summary[^:]*: /, ''))}</li>`).join('')}</ul>` : ''}`;
+  box.querySelector('#sendNow').onclick = async (e) => {
+    e.target.disabled = true;
+    const r = await callFunction('daily-summary');
+    if (r.ok) toast(`Summary sent to ${r.data.sent_to.length} ${r.data.sent_to.length === 1 ? 'person' : 'people'}.`);
+    else toast(r.reason, 'error');
+    summaryCard(box);
+  };
 }
 
 start();

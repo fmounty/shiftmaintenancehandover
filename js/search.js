@@ -1,9 +1,9 @@
 // Quick search: Cmd/Ctrl+K (or "/") from anywhere. Finds handovers, issues,
 // notices and planned jobs, and jumps straight to common actions.
 
-import { rpc } from './supabase.js?v=17';
-import { esc, ukDate, AREA_LABELS, STATUS_LABELS } from './utils.js?v=17';
-import { setThemePref } from './theme.js?v=17';
+import { rpc } from './supabase.js?v=18';
+import { esc, ukDate, AREA_LABELS, STATUS_LABELS } from './utils.js?v=18';
+import { setThemePref } from './theme.js?v=18';
 
 const isMac = /Mac|iPhone|iPad/.test(navigator.platform || navigator.userAgent);
 export const shortcutLabel = isMac ? '⌘K' : 'Ctrl K';
@@ -15,7 +15,7 @@ function commands(me) {
     ['Dashboard', '#/'], ['Handovers', '#/handovers'], ['Open actions', '#/handovers/actions'], ['Maintenance log', '#/maintenance'],
     ['Planned jobs', '#/planned'], mgr && ['Add a planned job', '#/planned/new'], ['Notice board', '#/notices'],
     mgr && ['Post a notice', '#/notices/new'], ['History and search', '#/history'], mgr && ['Insights', '#/insights'],
-    ['My account', '#/account'], me.role === 'admin' && ['Team', '#/admin/team'], me.role === 'admin' && ['Email alerts', '#/admin/recipients'],
+    ['My account', '#/account'], me.role === 'admin' && ['Team', '#/admin/team'], me.role === 'admin' && ['Alerts (email and phone)', '#/admin/recipients'],
     ['Switch to night mode', () => setThemePref('dark')], ['Switch to light mode', () => setThemePref('light')],
   ].filter(Boolean).map(([label, go]) => ({ kind: 'Go to', label, go }));
 }

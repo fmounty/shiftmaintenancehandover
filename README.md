@@ -42,6 +42,14 @@ own `staff` table:
 - [ ] ~~Step 6 – shift checklists~~: built, then removed from the app on 05/12/2026 (checks are done in house). The database tables in `supabase/step6_checklists.sql` are unused.
 - [x] **Step 7** – Start my shift briefing, night mode, live updates and menu badges (`supabase/step7_live.sql`)
 - [x] **Step 8** – Insights page, planned maintenance schedule and quick search (Cmd/Ctrl+K) (`supabase/step8_insights_planned.sql`)
+- [x] **Step 9** – Works offline (`sw.js` plus saved copies of pages already opened), a 07:00 daily summary email, and phone notifications (`supabase/step9_summary_push.sql`, edge functions `daily-summary` and `push-notify`)
+
+### How the daily summary and phone alerts are started
+The database holds a random secret in Supabase Vault (only its hash is in `app_settings`).
+pg_cron calls `daily-summary` at 07:00 UK time, and triggers call `push-notify` when an issue is
+flagged, a handover is written or an important notice is posted. Both go out through pg_net and
+pass the secret, which the functions hand back to the database to get their data. No admin key is used.
+Phone notifications also need a `VAPID_PRIVATE_KEY` secret, made on the Alerts page.
 
 ## Setup
 
