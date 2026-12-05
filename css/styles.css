@@ -73,6 +73,7 @@ code { font-size: .92em; background: #e8f0f3; padding: .05em .35em; border-radiu
 }
 .sidenav a:hover { background: var(--tile); }
 .sidenav a.active { background: var(--deep); color: #fff; }
+.sidenav a.active:hover { filter: brightness(1.15); }
 .sidenav .section { margin: 1.25rem .85rem .35rem; font-size: .85rem; color: var(--muted); }
 main { flex: 1; min-width: 0; padding: 1.75rem; }
 /* content keeps a readable width; the dashboard hero runs edge to edge */
@@ -539,8 +540,8 @@ table.list select { min-height: 2.4rem; padding-top: .35rem; padding-bottom: .35
   .btn:hover:not(:disabled) { transform: translateY(-2px); }
   .btn:active:not(:disabled) { transform: translateY(0) scale(.97); box-shadow: none; transition-duration: .06s; }
 
-  .sidenav a { transition: background-color .18s, color .18s, padding-left .2s var(--ease); }
-  .sidenav a:hover:not(.active) { padding-left: 1.1rem; }
+  .sidenav a { transition: background-color .18s, color .18s, padding-left .2s var(--ease), filter .18s; }
+  .sidenav a:hover { padding-left: 1.1rem; }
   .sidenav a::before { transition: transform .2s var(--ease); }
 
   .ho-item, .issue { transition: transform .2s var(--ease), box-shadow .2s, border-color .2s; }
@@ -770,7 +771,7 @@ table.list select { min-height: 2.4rem; padding-top: .35rem; padding-bottom: .35
 :root[data-theme="dark"] .btn.secondary:hover:not(:disabled) { background: #1a2e39; border-color: #46677a; }
 :root[data-theme="dark"] .sidenav a.active, :root[data-theme="dark"] .chip[aria-pressed="true"],
 :root[data-theme="dark"] .steps li.now button, :root[data-theme="dark"] .area-pick input:checked + span { background: var(--water); border-color: var(--water); color: #fff; }
-:root[data-theme="dark"] .sidenav a:hover, :root[data-theme="dark"] .activity .day { background: #102029; }
+:root[data-theme="dark"] .sidenav a:hover:not(.active), :root[data-theme="dark"] .activity .day { background: #102029; }
 :root[data-theme="dark"] code { background: #1d313c; }
 :root[data-theme="dark"] mark { background: #1f5566; }
 :root[data-theme="dark"] .badge { background: #20343f; }

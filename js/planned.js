@@ -1,7 +1,7 @@
 // Planned maintenance: recurring jobs (e.g. "clean strainer baskets every 2 weeks").
 
-import { rpc } from './supabase.js?v=25';
-import { esc, toast, friendlyError, ukDate, ukDateTime, AREA_LABELS } from './utils.js?v=25';
+import { rpc } from './supabase.js?v=26';
+import { esc, toast, friendlyError, ukDate, ukDateTime, AREA_LABELS } from './utils.js?v=26';
 
 const UNITS = { day: ['day', 'days'], week: ['week', 'weeks'], month: ['month', 'months'] };
 const GROUPS = [['overdue', 'Overdue'], ['today', 'Due today'], ['soon', 'Due in the next 7 days'], ['later', 'Later'], ['paused', 'Paused']];
