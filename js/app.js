@@ -2,20 +2,22 @@
 // Step 1: username + password logins, roles, app layout, team admin and email recipients.
 // Handovers, maintenance and the dashboard are filled in by later steps.
 
-import { rpc, getToken, setToken, isConfigured, callFunction } from './supabase.js?v=20';
-import { APP_NAME, SITE_NAME } from './config.js?v=20';
-import { viewHandovers } from './handovers.js?v=20';
-import { viewMaintenance } from './maintenance.js?v=20';
-import { viewNotices, noticeCard, bindNoticeCards } from './notices.js?v=20';
-import { viewBriefing } from './briefing.js?v=20';
-import { viewInsights } from './insights.js?v=20';
-import { viewPlanned, plannedPanelHtml, bindJobCards } from './planned.js?v=20';
-import { initSearch, openSearch, shortcutLabel } from './search.js?v=20';
-import { viewHistory } from './history.js?v=20';
-import { getThemePref, setThemePref } from './theme.js?v=20';
-import { initOffline } from './offline.js?v=20';
-import { accountPushCard, adminPushCard } from './push.js?v=20';
-import { esc, toast, friendlyError, ukDate, ukTime, ukDateTime, ROLE_LABELS, AREA_LABELS, PRIORITY_LABELS } from './utils.js?v=20';
+import { rpc, getToken, setToken, isConfigured, callFunction } from './supabase.js?v=21';
+import { APP_NAME, SITE_NAME } from './config.js?v=21';
+import { viewHandovers } from './handovers.js?v=21';
+import { viewMaintenance } from './maintenance.js?v=21';
+import { viewNotices, noticeCard, bindNoticeCards } from './notices.js?v=21';
+import { viewBriefing } from './briefing.js?v=21';
+import { viewInsights } from './insights.js?v=21';
+import { viewPlanned, plannedPanelHtml, bindJobCards } from './planned.js?v=21';
+import { initSearch, openSearch, shortcutLabel } from './search.js?v=21';
+import { viewHistory } from './history.js?v=21';
+import { getThemePref, setThemePref } from './theme.js?v=21';
+import { initOffline } from './offline.js?v=21';
+import { viewReport } from './report.js?v=21';
+import { setOutboxUser, flushOutbox, outbox } from './outbox.js?v=21';
+import { accountPushCard, adminPushCard } from './push.js?v=21';
+import { esc, toast, friendlyError, ukDate, ukTime, ukDateTime, ROLE_LABELS, AREA_LABELS, PRIORITY_LABELS } from './utils.js?v=21';
 
 const app = document.getElementById('app');
 const state = { me: null, pulse: null, pulseTimer: null };
@@ -77,6 +79,7 @@ async function pulse() {
   pulsing = true;
   try {
     const p = await rpc('app_pulse');
+    if (outbox.mine.length) flushOutbox();
     const changed = state.pulse && p.sig !== state.pulse.sig;
     state.pulse = p;
     paintBadges();
@@ -119,6 +122,9 @@ function signedIn(result) {
 }
 
 async function signOut() {
+  const waiting = outbox.mine.length;
+  if (waiting && !confirm(`${waiting === 1 ? '1 entry hasn\'t' : `${waiting} entries haven't`} been sent yet. `
+    + 'It stays on this device and sends next time you sign in here. Sign out anyway?')) return;
   try { await rpc('app_logout'); } catch { /* already gone */ }
   setToken(null);
   state.me = null;
@@ -137,6 +143,7 @@ const routes = {
   '/briefing': { title: 'Start my shift', view: (el, rest) => viewBriefing(el, rest, state.me) },
   '/planned': { title: 'Planned maintenance', view: (el, rest) => viewPlanned(el, rest, state.me) },
   '/insights': { title: 'Insights', view: (el, rest) => viewInsights(el, rest, state.me), manager: true },
+  '/report': { title: 'Monthly report', view: (el, rest) => viewReport(el, rest, state.me), manager: true },
   '/notices': { title: 'Notice board', view: (el, rest) => viewNotices(el, rest, state.me) },
   '/account': { title: 'My account', view: viewAccount },
   '/admin/team': { title: 'Team', view: viewTeam, admin: true },
@@ -152,6 +159,7 @@ function currentPath() {
 }
 
 function render() {
+  setOutboxUser(state.me && !state.me.must_change_password ? state.me : null);
   if (!state.me) return renderSignIn();
   if (state.me.must_change_password) return renderForcedPasswordChange();
 
@@ -186,6 +194,7 @@ function shell(path) {
         ${link('/notices', 'Notice board', 'notices')}
         ${link('/history', 'History')}
         ${isManager() ? link('/insights', 'Insights') : ''}
+        ${isManager() ? link('/report', 'Monthly report') : ''}
         ${link('/account', 'My account')}
         ${isAdmin() ? `<div class="section">Admin</div>${link('/admin/team', 'Team')}${link('/admin/recipients', 'Alerts')}` : ''}
       </nav>

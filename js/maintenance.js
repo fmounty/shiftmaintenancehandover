@@ -1,8 +1,9 @@
 // Step 3 – maintenance log: report, track Open → In Progress → Resolved, comment, flag (emails managers).
 
-import { rpc, notifyFlaggedIssue } from './supabase.js?v=20';
-import { photoPicker, uploadPhoto, preparePhoto, openViewer, thumbsHtml, MAX_PHOTOS } from './photos.js?v=20';
-import { esc, toast, friendlyError, ukDate, ukDateTime, AREA_LABELS, PRIORITY_LABELS, STATUS_LABELS, priorityBadge } from './utils.js?v=20';
+import { rpc, notifyFlaggedIssue } from './supabase.js?v=21';
+import { queueIssue, isOfflineError, newRef } from './outbox.js?v=21';
+import { photoPicker, uploadPhoto, preparePhoto, openViewer, thumbsHtml, MAX_PHOTOS } from './photos.js?v=21';
+import { esc, toast, friendlyError, ukDate, ukDateTime, AREA_LABELS, PRIORITY_LABELS, STATUS_LABELS, priorityBadge } from './utils.js?v=21';
 
 const FILTERS = [['open', 'Open'], ['flagged', 'Flagged'], ['resolved', 'Resolved'], ['all', 'All']];
 const STEPS = ['open', 'in_progress', 'resolved'];
@@ -107,7 +108,7 @@ async function detailView(el, me, id) {
       <div>
         <div class="muted">${esc(AREA_LABELS[i.area])}${i.location ? `, ${esc(i.location)}` : ''}</div>
         <h1>${esc(i.title)}</h1>
-        <div class="issue-meta">${priorityBadge(i.priority)} <span>Reported by ${esc(i.reporter_name)} ${ukDateTime(i.created_at)}</span></div>
+        <div class="issue-meta">${priorityBadge(i.priority)} <span>Reported by ${esc(i.reporter_name)} ${ukDateTime(i.written_offline_at || i.created_at)}${i.written_offline_at ? ` <span class="offline-note">(written with no signal, sent ${ukDateTime(i.created_at)})</span>` : ''}</span></div>
       </div>
       <div class="row">
         ${i.can_edit ? `<a class="btn secondary" href="#/maintenance/${i.id}/edit">Edit</a>` : ''}
@@ -333,6 +334,8 @@ async function formView(el, me, id) {
     </form>`;
 
   const picker = id ? null : photoPicker(el.querySelector('#picker'));
+  const ref = newRef(); // lets a repeated send be stored once
+  const photoRefs = [];
   const flag = el.querySelector('#flag');
   flag?.addEventListener('change', () => {
     el.querySelector('#flagReasonWrap').hidden = !flag.checked;
@@ -344,22 +347,47 @@ async function formView(el, me, id) {
     const btn = el.querySelector('#saveBtn');
     btn.disabled = true;
     const flagged = !!flag?.checked;
+    const params = {
+      p_area: el.querySelector('input[name=area]:checked').value,
+      p_location: el.querySelector('#location').value, p_title: el.querySelector('#title').value,
+      p_description: el.querySelector('#description').value,
+      p_priority: el.querySelector('input[name=priority]:checked').value,
+      p_flag: flagged, p_flag_reason: flagged ? el.querySelector('#flagReason').value : '',
+    };
+    const photos = (picker?.photos ?? []).map((ph, n) => ({ ...ph, ref: photoRefs[n] ??= newRef() }));
+    const keepForLater = async (issueId = null, remaining = photos) => {
+      await queueIssue({ ref, params, photos: remaining, flagged, issueId });
+      toast(issueId
+        ? "The report is in, but there's no signal for the photos. They'll upload by themselves when you're back on signal."
+        : `No signal, so your report is saved on this device. It'll send by itself${flagged ? ' and email the flag alert' : ''} when you're back on signal.`);
+      location.hash = issueId ? `#/maintenance/${issueId}` : '#/maintenance';
+    };
+    let newId = null;
     try {
-      const newId = await rpc('app_issue_save', {
-        p_id: id, p_area: el.querySelector('input[name=area]:checked').value,
-        p_location: el.querySelector('#location').value, p_title: el.querySelector('#title').value,
-        p_description: el.querySelector('#description').value,
-        p_priority: el.querySelector('input[name=priority]:checked').value,
-        p_flag: flagged, p_flag_reason: flagged ? el.querySelector('#flagReason').value : '',
-      });
-      const photos = picker?.photos ?? [];
+      if (!id && !navigator.onLine) return await keepForLater();
+      newId = id
+        ? await rpc('app_issue_save', { p_id: id, ...params })
+        : await rpc('app_issue_save_ref', { p_ref: ref, p_written_at: null, ...params });
       for (const [n, ph] of photos.entries()) {
         btn.textContent = `Uploading photo ${n + 1} of ${photos.length}…`;
-        try { await uploadPhoto(newId, ph); } catch (err) { toast(`A photo didn't upload: ${friendlyError(err)}`, 'error'); }
+        try {
+          await rpc('app_issue_photo_add_ref', { p_ref: ph.ref, p_issue: newId, p_mime: 'image/jpeg',
+            p_data: ph.full.slice(ph.full.indexOf(',') + 1), p_thumb: ph.thumb.slice(ph.thumb.indexOf(',') + 1) });
+        } catch (err) {
+          if (isOfflineError(err)) return await keepForLater(newId, photos.slice(n)); // flag email goes with them
+          toast(`A photo didn't upload: ${friendlyError(err)}`, 'error');
+        }
       }
       if (flagged) await flagAndEmail(newId);
       else toast(id ? 'Changes saved.' : 'Issue reported.');
       location.hash = `#/maintenance/${newId}`;
-    } catch (err) { btn.disabled = false; toast(friendlyError(err), 'error'); }
+    } catch (err) {
+      if (!id && isOfflineError(err)) {
+        try { return await keepForLater(newId); } catch { /* storage failed: say so below */ }
+      }
+      btn.disabled = false;
+      btn.textContent = flagged ? 'Report and flag' : 'Report issue';
+      toast(friendlyError(err), 'error');
+    }
   };
 }

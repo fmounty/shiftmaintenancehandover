@@ -44,6 +44,8 @@ own `staff` table:
 - [x] **Step 8** – Insights page, planned maintenance schedule and quick search (Cmd/Ctrl+K) (`supabase/step8_insights_planned.sql`)
 - [x] **Step 9** – Works offline (`sw.js` plus saved copies of pages already opened), a 07:00 daily summary email, and phone notifications (`supabase/step9_summary_push.sql`, edge functions `daily-summary` and `push-notify`)
 
+- [x] **Step 10** – Monthly report for the GM (print or PDF) and saving with no signal: new handovers and fault reports (with photos) wait on the device and send themselves when signal returns (`supabase/step10_report_outbox.sql`, `js/outbox.js`, `js/report.js`)
+
 ### How the daily summary and phone alerts are started
 The database holds a random secret in Supabase Vault (only its hash is in `app_settings`).
 pg_cron calls `daily-summary` at 07:00 UK time, and triggers call `push-notify` when an issue is

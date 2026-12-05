@@ -1,7 +1,8 @@
 // Step 2 – shift handovers: list, write/edit, read and acknowledge, open actions.
 
-import { rpc } from './supabase.js?v=20';
-import { esc, toast, friendlyError, ukDate, ukTime, ukDateTime, PRIORITY_LABELS, priorityBadge } from './utils.js?v=20';
+import { rpc } from './supabase.js?v=21';
+import { queueHandover, isOfflineError, newRef } from './outbox.js?v=21';
+import { esc, toast, friendlyError, ukDate, ukTime, ukDateTime, PRIORITY_LABELS, priorityBadge } from './utils.js?v=21';
 
 const NEED_TO_KNOW = [
   ['member_incidents', 'Member incidents', 'Complaints, accidents, behaviour, anything involving a member'],
@@ -157,6 +158,7 @@ async function detailView(el, me, id) {
         <h1>${esc(new Date(h.shift_date + 'T12:00:00').toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' }))}</h1>
         <p class="muted" style="margin:0">
           Written by ${esc(h.author_name)}${h.shift_start ? `, shift ${ukTime(h.shift_start)}–${ukTime(h.shift_end)}` : ''}.
+          ${h.written_offline_at ? `<span class="offline-note">Written with no signal at ${ukDateTime(h.written_offline_at)}, sent ${ukDateTime(h.created_at)}.</span>` : ''}
           Saved ${ukDateTime(h.created_at)}${h.edited ? `, edited ${ukDateTime(h.updated_at)}` : ''}.
         </p>
       </div>
@@ -261,6 +263,7 @@ function prioritySelect(id, selected) {
 async function formView(el, me, id) {
   el.innerHTML = '<p class="muted">Loading…</p>';
   const draftKey = `mh-handover-draft-${me.id}`;
+  const ref = newRef(); // lets a repeated send be stored once
   let h = null, staff;
   try {
     [h, staff] = await Promise.all([id ? rpc('app_handover_get', { p_id: id }) : null, staffList()]);
@@ -363,13 +366,30 @@ async function formView(el, me, id) {
     const btn = el.querySelector('#saveBtn');
     btn.disabled = true;
     const { data, actions } = collect();
+    const newActions = actions.filter((a) => a.description);
+    const keepForLater = async () => {
+      await queueHandover({ ref, data, actions: newActions });
+      clearTimeout(draftTimer);
+      try { localStorage.removeItem(draftKey); } catch { /* ignore */ }
+      toast("No signal, so your handover is saved on this device. It'll send by itself when you're back on signal.");
+      location.hash = '#/handovers';
+    };
     try {
-      const newId = await rpc('app_handover_save', { p_id: id, p_data: data, p_new_actions: actions.filter((a) => a.description) });
+      if (!id && !navigator.onLine) return await keepForLater();
+      const newId = id
+        ? await rpc('app_handover_save', { p_id: id, p_data: data, p_new_actions: newActions })
+        : await rpc('app_handover_save_ref', { p_ref: ref, p_written_at: null, p_data: data, p_new_actions: newActions });
       clearTimeout(draftTimer);
       if (!id) { try { localStorage.removeItem(draftKey); } catch { /* ignore */ } }
       toast(id ? 'Changes saved.' : 'Handover saved. The next person will see it when they sign in.');
       location.hash = `#/handovers/${newId}`;
-    } catch (err) { btn.disabled = false; toast(friendlyError(err), 'error'); }
+    } catch (err) {
+      if (!id && isOfflineError(err)) {
+        try { return await keepForLater(); } catch { /* storage failed: fall through and say so */ }
+      }
+      btn.disabled = false;
+      toast(friendlyError(err), 'error');
+    }
   };
 }
 
