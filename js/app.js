@@ -2,16 +2,15 @@
 // Step 1: username + password logins, roles, app layout, team admin and email recipients.
 // Handovers, maintenance and the dashboard are filled in by later steps.
 
-import { rpc, getToken, setToken, isConfigured } from './supabase.js?v=15';
-import { APP_NAME, SITE_NAME } from './config.js?v=15';
-import { viewHandovers } from './handovers.js?v=15';
-import { viewMaintenance } from './maintenance.js?v=15';
-import { viewNotices, noticeCard, bindNoticeCards } from './notices.js?v=15';
-import { viewChecks, checksPanelHtml } from './checklists.js?v=15';
-import { viewBriefing } from './briefing.js?v=15';
-import { viewHistory } from './history.js?v=15';
-import { getThemePref, setThemePref } from './theme.js?v=15';
-import { esc, toast, friendlyError, ukDate, ukTime, ukDateTime, ROLE_LABELS, AREA_LABELS, PRIORITY_LABELS } from './utils.js?v=15';
+import { rpc, getToken, setToken, isConfigured } from './supabase.js?v=16';
+import { APP_NAME, SITE_NAME } from './config.js?v=16';
+import { viewHandovers } from './handovers.js?v=16';
+import { viewMaintenance } from './maintenance.js?v=16';
+import { viewNotices, noticeCard, bindNoticeCards } from './notices.js?v=16';
+import { viewBriefing } from './briefing.js?v=16';
+import { viewHistory } from './history.js?v=16';
+import { getThemePref, setThemePref } from './theme.js?v=16';
+import { esc, toast, friendlyError, ukDate, ukTime, ukDateTime, ROLE_LABELS, AREA_LABELS, PRIORITY_LABELS } from './utils.js?v=16';
 
 const app = document.getElementById('app');
 const state = { me: null, pulse: null, pulseTimer: null };
@@ -109,7 +108,6 @@ const routes = {
   '/maintenance': { title: 'Maintenance', view: (el, rest) => viewMaintenance(el, rest, state.me) },
   '/history': { title: 'History', view: (el, rest) => viewHistory(el, rest, state.me) },
   '/briefing': { title: 'Start my shift', view: (el, rest) => viewBriefing(el, rest, state.me) },
-  '/checks': { title: 'Checks', view: (el, rest) => viewChecks(el, rest, state.me) },
   '/notices': { title: 'Notice board', view: (el, rest) => viewNotices(el, rest, state.me) },
   '/account': { title: 'My account', view: viewAccount },
   '/admin/team': { title: 'Team', view: viewTeam, admin: true },
@@ -152,7 +150,6 @@ function shell(path) {
       <nav class="sidenav" id="sidenav">
         ${link('/', 'Dashboard')}
         ${link('/handovers', 'Handovers', 'handovers')}
-        ${link('/checks', 'Checks')}
         ${link('/maintenance', 'Maintenance', 'maintenance')}
         ${link('/notices', 'Notice board', 'notices')}
         ${link('/history', 'History')}
@@ -350,12 +347,11 @@ async function viewDashboard(el) {
     c.innerHTML = `${t.hh}<span class="colon">:</span>${t.mm}`;
   }, 15000);
 
-  let d, notices = [], checks = [];
+  let d, notices = [];
   try {
-    [d, notices, checks] = await Promise.all([
+    [d, notices] = await Promise.all([
       rpc('app_dashboard'),
       rpc('app_notice_list', { p_scope: 'current' }).catch(() => []),
-      rpc('app_checklists_today').catch(() => []),
     ]);
   }
   catch (err) { el.querySelector('#dashBody').innerHTML = `<div class="alert error">${esc(friendlyError(err))}</div>`; return; }
@@ -464,7 +460,7 @@ async function viewDashboard(el) {
     </div>
     <div class="dash-cols">
       <div>${handoverPanel}${attentionPanel}</div>
-      <div>${checksPanelHtml(checks)}${clubPanel}${noticePanel}${crewPanel}</div>
+      <div>${clubPanel}${noticePanel}${crewPanel}</div>
     </div>`;
   bindNoticeCards(el.querySelector('#dashBody'), unread, () => viewDashboard(el));
 }

@@ -1,18 +1,17 @@
 // "Start my shift": one guided pass through everything the incoming manager needs.
 
-import { rpc } from './supabase.js?v=15';
-import { esc, toast, friendlyError, ukDate, ukTime, ukDateTime, AREA_LABELS, PRIORITY_LABELS, priorityBadge } from './utils.js?v=15';
-import { runStatus } from './checklists.js?v=15';
+import { rpc } from './supabase.js?v=16';
+import { esc, toast, friendlyError, ukDate, ukTime, ukDateTime, AREA_LABELS, PRIORITY_LABELS, priorityBadge } from './utils.js?v=16';
 
 const NTK = [['member_incidents', 'Member incidents'], ['first_aid', 'First aid given'], ['pool_checks', 'Pool checks'],
   ['opening_closing_checks', 'Opening and closing checks'], ['other_notes', 'Anything else']];
 
 export async function viewBriefing(el, rest, me) {
   el.innerHTML = '<div class="brief-loading"><div class="lane-rope"></div><p>Getting your shift ready…</p></div>';
-  let d, notices, actions, checks, h = null;
+  let d, notices, actions, h = null;
   try {
-    [d, notices, actions, checks] = await Promise.all([
-      rpc('app_dashboard'), rpc('app_notice_list', { p_scope: 'current' }), rpc('app_actions_open', { p_mine: false }), rpc('app_checklists_today'),
+    [d, notices, actions] = await Promise.all([
+      rpc('app_dashboard'), rpc('app_notice_list', { p_scope: 'current' }), rpc('app_actions_open', { p_mine: false }),
     ]);
     if (d.latest_handover) h = await rpc('app_handover_get', { p_id: d.latest_handover.id });
   } catch (err) { el.innerHTML = `<div class="alert error">${esc(friendlyError(err))}</div>`; return; }
@@ -23,7 +22,6 @@ export async function viewBriefing(el, rest, me) {
     { key: 'notices', title: 'Notices', render: () => noticesStep(notices.filter((n) => !n.read_by_me)) },
     { key: 'actions', title: 'Your actions', render: () => actionsStep(mine, me) },
     { key: 'issues', title: 'Maintenance', render: () => issuesStep(d) },
-    { key: 'checks', title: 'Checks', render: () => checksStep(checks) },
   ];
   let at = 0;
 
@@ -64,7 +62,6 @@ export async function viewBriefing(el, rest, me) {
         <p class="muted">Have a good shift. When it ends, write your handover so the next person is just as ready.</p>
         <div class="row" style="justify-content:center">
           <a class="btn" href="#/">Go to dashboard</a>
-          <a class="btn secondary" href="#/checks">Open checks</a>
         </div>
       </div>`;
   }
@@ -96,13 +93,6 @@ export async function viewBriefing(el, rest, me) {
           await rpc('app_action_update', { p_id: a.id, p_status: cb.checked ? 'done' : 'open', p_assignee: a.assignee_id, p_priority: null });
           cb.closest('li').classList.toggle('done', cb.checked);
         } catch (err) { cb.checked = !cb.checked; toast(friendlyError(err), 'error'); }
-      });
-    }
-    if (key === 'checks') {
-      body.querySelectorAll('.start').forEach((b) => b.onclick = async () => {
-        b.disabled = true;
-        try { location.hash = `#/checks/run/${await rpc('app_checklist_start', { p_template: b.dataset.id })}`; }
-        catch (err) { b.disabled = false; toast(friendlyError(err), 'error'); }
       });
     }
   }
@@ -164,14 +154,3 @@ function issuesStep(d) {
       </li>`).join('')}</ul>`;
 }
 
-function checksStep(templates) {
-  if (!templates.length) return '<p class="muted">No checklists set up.</p>';
-  return `<div class="check-cards">${templates.map((t) => {
-    const last = t.runs[t.runs.length - 1];
-    const st = last ? runStatus(last) : null;
-    return `<section class="check-card">
-      <div class="check-card-head"><h2>${esc(t.name)}</h2>${st ? `<span class="chk ${st.cls}">${esc(st.text)}</span>` : '<span class="chk todo">Not started</span>'}</div>
-      <div class="row">${last && !last.completed_at ? `<a class="btn" href="#/checks/run/${last.id}">Continue</a>` : `<button class="btn ${last ? 'secondary' : ''} start" data-id="${t.id}">${last ? 'Start another' : 'Start'}</button>`}</div>
-    </section>`;
-  }).join('')}</div>`;
-}

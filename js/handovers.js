@@ -1,8 +1,7 @@
 // Step 2 – shift handovers: list, write/edit, read and acknowledge, open actions.
 
-import { rpc } from './supabase.js?v=15';
-import { checksSummaryText } from './checklists.js?v=15';
-import { esc, toast, friendlyError, ukDate, ukTime, ukDateTime, PRIORITY_LABELS, priorityBadge } from './utils.js?v=15';
+import { rpc } from './supabase.js?v=16';
+import { esc, toast, friendlyError, ukDate, ukTime, ukDateTime, PRIORITY_LABELS, priorityBadge } from './utils.js?v=16';
 
 const NEED_TO_KNOW = [
   ['member_incidents', 'Member incidents', 'Complaints, accidents, behaviour, anything involving a member'],
@@ -295,8 +294,7 @@ async function formView(el, me, id) {
       </div></div>
 
       <div class="panel">
-        <div class="panel-head"><h2>Need to know</h2><button type="button" class="btn small secondary" id="pullChecks">Add today's checks</button></div>
-        <p class="muted" style="margin:0 1.25rem">Leave anything blank if there's nothing to report.</p>
+        <div class="panel-head"><h2>Need to know</h2><span class="muted">Leave blank if nothing to report</span></div>
         <div class="panel-body">
           ${NEED_TO_KNOW.map(([key, label, hint]) => `
             <label for="${key}">${label}</label>
@@ -355,22 +353,6 @@ async function formView(el, me, id) {
     }, 400);
   }
   el.querySelector('#hoForm').addEventListener('input', saveDraft);
-  el.querySelector('#pullChecks').onclick = async (e) => {
-    e.target.disabled = true;
-    try {
-      const { pool, other } = checksSummaryText(await rpc('app_checklists_today'));
-      const add = (fid, text) => {
-        if (!text) return;
-        const f = el.querySelector('#' + fid);
-        f.value = f.value.trim() ? `${f.value.trim()}\n${text}` : text;
-      };
-      add('pool_checks', pool);
-      add('opening_closing_checks', other);
-      saveDraft();
-      toast(pool || other ? 'Today\'s checks added. Edit them if you need to.' : 'No checklists set up yet.');
-    } catch (err) { toast(friendlyError(err), 'error'); }
-    e.target.disabled = false;
-  };
   el.querySelector('#discard')?.addEventListener('click', () => {
     try { localStorage.removeItem(draftKey); } catch { /* ignore */ }
     formView(el, me, null);
