@@ -1,7 +1,7 @@
 // "Start my shift": one guided pass through everything the incoming manager needs.
 
-import { rpc } from './supabase.js?v=18';
-import { esc, toast, friendlyError, ukDate, ukTime, ukDateTime, AREA_LABELS, PRIORITY_LABELS, priorityBadge } from './utils.js?v=18';
+import { rpc } from './supabase.js?v=19';
+import { esc, toast, friendlyError, ukDate, ukTime, ukDateTime, AREA_LABELS, PRIORITY_LABELS, priorityBadge } from './utils.js?v=19';
 
 const NTK = [['member_incidents', 'Member incidents'], ['first_aid', 'First aid given'], ['pool_checks', 'Pool checks'],
   ['opening_closing_checks', 'Opening and closing checks'], ['other_notes', 'Anything else']];

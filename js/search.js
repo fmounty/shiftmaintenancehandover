@@ -1,9 +1,9 @@
 // Quick search: Cmd/Ctrl+K (or "/") from anywhere. Finds handovers, issues,
 // notices and planned jobs, and jumps straight to common actions.
 
-import { rpc } from './supabase.js?v=18';
-import { esc, ukDate, AREA_LABELS, STATUS_LABELS } from './utils.js?v=18';
-import { setThemePref } from './theme.js?v=18';
+import { rpc } from './supabase.js?v=19';
+import { esc, ukDate, AREA_LABELS, STATUS_LABELS } from './utils.js?v=19';
+import { setThemePref } from './theme.js?v=19';
 
 const isMac = /Mac|iPhone|iPad/.test(navigator.platform || navigator.userAgent);
 export const shortcutLabel = isMac ? '⌘K' : 'Ctrl K';
@@ -44,7 +44,7 @@ export function openSearch(me) {
     <div class="qs-panel" role="dialog" aria-modal="true" aria-label="Quick search">
       <div class="qs-input">
         <span aria-hidden="true">⌕</span>
-        <input type="search" placeholder="Search handovers, issues, notices, jobs… or jump to a page" autocomplete="off" aria-label="Search" aria-controls="qsResults">
+        <input type="search" placeholder="Search everything or jump to a page" autocomplete="off" aria-label="Search" aria-controls="qsResults">
         <kbd>Esc</kbd>
       </div>
       <ul class="qs-results" id="qsResults" role="listbox"></ul>
