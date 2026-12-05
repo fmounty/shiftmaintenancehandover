@@ -1,8 +1,8 @@
 // Step 2 – shift handovers: list, write/edit, read and acknowledge, open actions.
 
-import { rpc } from './supabase.js?v=24';
-import { queueHandover, isOfflineError, newRef } from './outbox.js?v=24';
-import { esc, toast, friendlyError, ukDate, ukTime, ukDateTime, PRIORITY_LABELS, priorityBadge } from './utils.js?v=24';
+import { rpc } from './supabase.js?v=25';
+import { queueHandover, isOfflineError, newRef } from './outbox.js?v=25';
+import { esc, toast, friendlyError, ukDate, ukTime, ukDateTime, PRIORITY_LABELS, priorityBadge } from './utils.js?v=25';
 
 const NEED_TO_KNOW = [
   ['member_incidents', 'Member incidents', 'Complaints, accidents, behaviour, anything involving a member'],

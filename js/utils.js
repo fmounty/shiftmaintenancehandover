@@ -27,7 +27,7 @@ export const PRIORITY_LABELS = { low: 'Low', medium: 'Medium', high: 'High', urg
 export const STATUS_LABELS = { open: 'Open', in_progress: 'In Progress', resolved: 'Resolved' };
 export const AREA_LABELS = {
   gym_floor: 'Gym Floor', pools: 'Pools', spa: 'Spa', courts: 'Courts',
-  changing_rooms: 'Changing Rooms', clubroom: 'Clubroom', plant_room: 'Plant Room', other: 'Other',
+  changing_rooms: 'Changing Rooms', clubroom: 'Clubroom', plant_room: 'Plant Room', reception: 'Reception', outdoor: 'Outdoor Areas', other: 'Other',
 };
 
 export function priorityBadge(p) {

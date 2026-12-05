@@ -19,7 +19,7 @@ const json = (body: unknown, status = 200) =>
 
 const AREA: Record<string, string> = {
   gym_floor: "Gym Floor", pools: "Pools", spa: "Spa", courts: "Courts",
-  changing_rooms: "Changing Rooms", clubroom: "Clubroom", plant_room: "Plant Room", other: "Other",
+  changing_rooms: "Changing Rooms", clubroom: "Clubroom", plant_room: "Plant Room", reception: "Reception", outdoor: "Outdoor Areas", other: "Other",
 };
 const PRI: Record<string, string> = { low: "Low", medium: "Medium", high: "High", urgent: "Urgent" };
 const esc = (s: unknown) =>

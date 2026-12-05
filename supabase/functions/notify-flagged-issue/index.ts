@@ -1,6 +1,6 @@
 // Supabase Edge Function: notify-flagged-issue
 // Called by the app when someone flags a maintenance issue.
-// Emails everyone on the Email alerts list using Resend.
+// Emails everyone on the Alerts list using Resend.
 //
 // Secrets it needs (Supabase → Edge Functions → Secrets):
 //   RESEND_API_KEY – from resend.com
@@ -19,7 +19,7 @@ const cors = {
 
 const AREA: Record<string, string> = {
   gym_floor: "Gym Floor", pools: "Pools", spa: "Spa", courts: "Courts",
-  changing_rooms: "Changing Rooms", clubroom: "Clubroom", plant_room: "Plant Room", other: "Other",
+  changing_rooms: "Changing Rooms", clubroom: "Clubroom", plant_room: "Plant Room", reception: "Reception", outdoor: "Outdoor Areas", other: "Other",
 };
 
 const esc = (s: string) =>
@@ -69,8 +69,8 @@ Deno.serve(async (req) => {
       rpc("app_flag_email_log", { p_token: token, p_issue: issue_id, p_recipients: to, p_success: success, p_detail: detail });
 
     if (!recipients.length) {
-      await log([], false, "No one is on the Email alerts list");
-      return json({ error: "No one is on the Email alerts list yet (Admin → Email alerts)" }, 400);
+      await log([], false, "No one is on the Alerts list");
+      return json({ error: "No one is on the Alerts list yet (Admin → Alerts)" }, 400);
     }
     if (!Deno.env.get("RESEND_API_KEY") || !Deno.env.get("EMAIL_FROM")) {
       await log(recipients, false, "RESEND_API_KEY or EMAIL_FROM secret not set");

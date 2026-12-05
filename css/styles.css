@@ -381,7 +381,8 @@ table.list th { font-size: .85rem; color: var(--muted); font-weight: 700; }
 fieldset { border: 0; margin: 0 0 .25rem; padding: 0; }
 legend { font-weight: 700; margin: .8rem 0 .4rem; padding: 0; }
 .area-pick legend { margin-top: 0; }
-.area-pick { display: grid; grid-template-columns: repeat(4, 1fr); gap: .5rem; }
+.area-pick { display: grid; grid-template-columns: repeat(5, 1fr); gap: .5rem; }
+@media (max-width: 900px) { .area-pick { grid-template-columns: repeat(2, 1fr); } }
 .area-pick legend { grid-column: 1 / -1; }
 @media (max-width: 640px) { .area-pick { grid-template-columns: repeat(2, 1fr); } }
 .area-pick label, .seg label { margin: 0; cursor: pointer; }
