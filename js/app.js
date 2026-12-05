@@ -2,22 +2,22 @@
 // Step 1: username + password logins, roles, app layout, team admin and email recipients.
 // Handovers, maintenance and the dashboard are filled in by later steps.
 
-import { rpc, getToken, setToken, isConfigured, callFunction } from './supabase.js?v=21';
-import { APP_NAME, SITE_NAME } from './config.js?v=21';
-import { viewHandovers } from './handovers.js?v=21';
-import { viewMaintenance } from './maintenance.js?v=21';
-import { viewNotices, noticeCard, bindNoticeCards } from './notices.js?v=21';
-import { viewBriefing } from './briefing.js?v=21';
-import { viewInsights } from './insights.js?v=21';
-import { viewPlanned, plannedPanelHtml, bindJobCards } from './planned.js?v=21';
-import { initSearch, openSearch, shortcutLabel } from './search.js?v=21';
-import { viewHistory } from './history.js?v=21';
-import { getThemePref, setThemePref } from './theme.js?v=21';
-import { initOffline } from './offline.js?v=21';
-import { viewReport } from './report.js?v=21';
-import { setOutboxUser, flushOutbox, outbox } from './outbox.js?v=21';
-import { accountPushCard, adminPushCard } from './push.js?v=21';
-import { esc, toast, friendlyError, ukDate, ukTime, ukDateTime, ROLE_LABELS, AREA_LABELS, PRIORITY_LABELS } from './utils.js?v=21';
+import { rpc, getToken, setToken, isConfigured, callFunction } from './supabase.js?v=22';
+import { APP_NAME, SITE_NAME } from './config.js?v=22';
+import { viewHandovers } from './handovers.js?v=22';
+import { viewMaintenance } from './maintenance.js?v=22';
+import { viewNotices, noticeCard, bindNoticeCards } from './notices.js?v=22';
+import { viewBriefing } from './briefing.js?v=22';
+import { viewInsights } from './insights.js?v=22';
+import { viewPlanned, plannedPanelHtml, bindJobCards } from './planned.js?v=22';
+import { initSearch, openSearch, shortcutLabel } from './search.js?v=22';
+import { viewHistory } from './history.js?v=22';
+import { getThemePref, setThemePref } from './theme.js?v=22';
+import { initOffline } from './offline.js?v=22';
+import { viewReport } from './report.js?v=22';
+import { setOutboxUser, flushOutbox, outbox } from './outbox.js?v=22';
+import { accountPushCard, adminPushCard } from './push.js?v=22';
+import { esc, toast, friendlyError, ukDate, ukTime, ukDateTime, ROLE_LABELS, AREA_LABELS, PRIORITY_LABELS } from './utils.js?v=22';
 
 const app = document.getElementById('app');
 const state = { me: null, pulse: null, pulseTimer: null };
@@ -158,6 +158,9 @@ function currentPath() {
   return routes[one] ? { path: one, rest: parts.slice(1) } : { path: '/', rest: [] };
 }
 
+let lastRenderedHash = null;
+if ('scrollRestoration' in history) history.scrollRestoration = 'manual';
+
 function render() {
   setOutboxUser(state.me && !state.me.must_change_password ? state.me : null);
   if (!state.me) return renderSignIn();
@@ -170,6 +173,11 @@ function render() {
 
   document.title = `${route.title} – ${APP_NAME}`;
   app.innerHTML = shell(path);
+  // A different page starts at the top (the old page's scroll position isn't kept).
+  if (location.hash !== lastRenderedHash) {
+    lastRenderedHash = location.hash;
+    window.scrollTo(0, 0);
+  }
   bindShell();
   paintBadges();
   route.view(document.getElementById('view'), rest);
