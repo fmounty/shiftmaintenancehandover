@@ -4,8 +4,8 @@
 // Every entry carries a reference made here, so the database stores it once
 // even if a send is repeated after the signal drops halfway.
 
-import { rpc, notifyFlaggedIssue } from './supabase.js?v=22';
-import { toast } from './utils.js?v=22';
+import { rpc, notifyFlaggedIssue } from './supabase.js?v=23';
+import { toast } from './utils.js?v=23';
 
 const DB = 'mh-outbox';
 const STORE = 'items';

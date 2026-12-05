@@ -2,22 +2,23 @@
 // Step 1: username + password logins, roles, app layout, team admin and email recipients.
 // Handovers, maintenance and the dashboard are filled in by later steps.
 
-import { rpc, getToken, setToken, isConfigured, callFunction } from './supabase.js?v=22';
-import { APP_NAME, SITE_NAME } from './config.js?v=22';
-import { viewHandovers } from './handovers.js?v=22';
-import { viewMaintenance } from './maintenance.js?v=22';
-import { viewNotices, noticeCard, bindNoticeCards } from './notices.js?v=22';
-import { viewBriefing } from './briefing.js?v=22';
-import { viewInsights } from './insights.js?v=22';
-import { viewPlanned, plannedPanelHtml, bindJobCards } from './planned.js?v=22';
-import { initSearch, openSearch, shortcutLabel } from './search.js?v=22';
-import { viewHistory } from './history.js?v=22';
-import { getThemePref, setThemePref } from './theme.js?v=22';
-import { initOffline } from './offline.js?v=22';
-import { viewReport } from './report.js?v=22';
-import { setOutboxUser, flushOutbox, outbox } from './outbox.js?v=22';
-import { accountPushCard, adminPushCard } from './push.js?v=22';
-import { esc, toast, friendlyError, ukDate, ukTime, ukDateTime, ROLE_LABELS, AREA_LABELS, PRIORITY_LABELS } from './utils.js?v=22';
+import { rpc, getToken, setToken, isConfigured, callFunction } from './supabase.js?v=23';
+import { APP_NAME, SITE_NAME } from './config.js?v=23';
+import { viewHandovers } from './handovers.js?v=23';
+import { viewMaintenance } from './maintenance.js?v=23';
+import { viewNotices, noticeCard, bindNoticeCards } from './notices.js?v=23';
+import { viewBriefing } from './briefing.js?v=23';
+import { viewInsights } from './insights.js?v=23';
+import { viewPlanned, plannedPanelHtml, bindJobCards } from './planned.js?v=23';
+import { initSearch, openSearch, shortcutLabel } from './search.js?v=23';
+import { viewHistory } from './history.js?v=23';
+import { getThemePref, setThemePref } from './theme.js?v=23';
+import { initOffline } from './offline.js?v=23';
+import { viewReport } from './report.js?v=23';
+import { viewKeys, keysPanelHtml } from './keys.js?v=23';
+import { setOutboxUser, flushOutbox, outbox } from './outbox.js?v=23';
+import { accountPushCard, adminPushCard } from './push.js?v=23';
+import { esc, toast, friendlyError, ukDate, ukTime, ukDateTime, ROLE_LABELS, AREA_LABELS, PRIORITY_LABELS } from './utils.js?v=23';
 
 const app = document.getElementById('app');
 const state = { me: null, pulse: null, pulseTimer: null };
@@ -107,8 +108,9 @@ function paintBadges() {
   set('notices', p.unread_notices);
   set('maintenance', p.flagged, true);
   set('planned', p.pm_due);
+  set('keys', p.keys_overdue || p.keys_out, Boolean(p.keys_overdue));
   // the home-screen icon badge, where the device supports it
-  const total = (p.unread_handover ? 1 : 0) + p.unread_notices + p.flagged + (p.pm_due || 0);
+  const total = (p.unread_handover ? 1 : 0) + p.unread_notices + p.flagged + (p.pm_due || 0) + (p.keys_overdue || 0);
   try { total ? navigator.setAppBadge?.(total) : navigator.clearAppBadge?.(); } catch { /* not supported */ }
 }
 
@@ -143,6 +145,7 @@ const routes = {
   '/briefing': { title: 'Start my shift', view: (el, rest) => viewBriefing(el, rest, state.me) },
   '/planned': { title: 'Planned maintenance', view: (el, rest) => viewPlanned(el, rest, state.me) },
   '/insights': { title: 'Insights', view: (el, rest) => viewInsights(el, rest, state.me), manager: true },
+  '/keys': { title: 'Contractor keys', view: (el, rest) => viewKeys(el, rest, state.me) },
   '/report': { title: 'Monthly report', view: (el, rest) => viewReport(el, rest, state.me), manager: true },
   '/notices': { title: 'Notice board', view: (el, rest) => viewNotices(el, rest, state.me) },
   '/account': { title: 'My account', view: viewAccount },
@@ -199,6 +202,7 @@ function shell(path) {
         ${link('/handovers', 'Handovers', 'handovers')}
         ${link('/maintenance', 'Maintenance', 'maintenance')}
         ${link('/planned', 'Planned jobs', 'planned')}
+        ${link('/keys', 'Keys', 'keys')}
         ${link('/notices', 'Notice board', 'notices')}
         ${link('/history', 'History')}
         ${isManager() ? link('/insights', 'Insights') : ''}
@@ -398,18 +402,20 @@ async function viewDashboard(el) {
     c.innerHTML = `${t.hh}<span class="colon">:</span>${t.mm}`;
   }, 15000);
 
-  let d, notices = [], planned = [];
+  let d, notices = [], planned = [], keysOut = [];
   try {
-    [d, notices, planned] = await Promise.all([
+    [d, notices, planned, keysOut] = await Promise.all([
       rpc('app_dashboard'),
       rpc('app_notice_list', { p_scope: 'current' }).catch(() => []),
       rpc('app_pm_list').catch(() => []),
+      rpc('app_keys_out').catch(() => []),
     ]);
   }
   catch (err) { el.querySelector('#dashBody').innerHTML = `<div class="alert error">${esc(friendlyError(err))}</div>`; return; }
   if (!document.body.contains(el)) return;
 
   const h = d.latest_handover;
+  const keysLate = keysOut.some((l) => l.overdue); // an overdue key moves up next to the handover
   const flagged = d.attention.filter((i) => i.flagged).length;
   const urgent = d.attention.filter((i) => i.priority === 'urgent').length;
 
@@ -419,6 +425,10 @@ async function viewDashboard(el) {
   let line;
   if (unreadImportant) line = `New important notice: <b>${esc(unreadImportant.title)}</b>`;
   else if (h && !h.is_mine && !h.acknowledged_by_me) line = `${esc(h.author_name)} left a handover. Read it before you start.`;
+  else if (keysLate) {
+    const late = keysOut.filter((l) => l.overdue);
+    line = late.length === 1 ? `The <b>${esc(late[0].key_label)}</b> key is overdue back from ${esc(late[0].contractor)}.` : `${late.length} contractor keys are overdue back.`;
+  }
   else if (flagged || urgent) line = `${flagged + urgent} maintenance ${flagged + urgent === 1 ? 'issue needs' : 'issues need'} attention today.`;
   else if (d.my_actions) line = `You have ${d.my_actions} open ${d.my_actions === 1 ? 'action' : 'actions'} assigned to you.`;
   else line = 'Nothing waiting on you. Have a good shift.';
@@ -511,8 +521,8 @@ async function viewDashboard(el) {
       ${stat('#/history/maintenance', d.resolved_this_week, 'Fixed in the last 7 days')}
     </div>
     <div class="dash-cols">
-      <div>${handoverPanel}${attentionPanel}</div>
-      <div>${plannedPanelHtml(planned)}${clubPanel}${noticePanel}${crewPanel}</div>
+      <div>${handoverPanel}${keysLate ? keysPanelHtml(keysOut) : ''}${attentionPanel}</div>
+      <div>${keysLate ? '' : keysPanelHtml(keysOut)}${plannedPanelHtml(planned)}${clubPanel}${noticePanel}${crewPanel}</div>
     </div>`;
   bindNoticeCards(el.querySelector('#dashBody'), unread, () => viewDashboard(el));
   bindJobCards(el.querySelector('#dashBody'), () => viewDashboard(el));

@@ -3,7 +3,7 @@
 // with the session token. Tables can't be read directly with the public key.
 
 import { createClient } from 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/+esm';
-import { SUPABASE_URL, SUPABASE_ANON_KEY } from './config.js?v=22';
+import { SUPABASE_URL, SUPABASE_ANON_KEY } from './config.js?v=23';
 
 export const supabase = createClient(SUPABASE_URL, SUPABASE_ANON_KEY, {
   auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false },
@@ -37,6 +37,7 @@ const READS = new Set([
   'app_whoami', 'app_dashboard', 'app_notice_list', 'app_pm_list', 'app_pm_history',
   'app_handover_list', 'app_handover_get', 'app_actions_open', 'app_issue_list',
   'app_issue_get', 'app_staff_list', 'app_insights', 'app_push_status',
+  'app_key_board', 'app_keys_out', 'app_key_loan_get', 'app_monthly_report',
 ]);
 
 // What the network is doing, for the offline banner.

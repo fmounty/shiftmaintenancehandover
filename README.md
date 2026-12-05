@@ -45,6 +45,7 @@ own `staff` table:
 - [x] **Step 9** – Works offline (`sw.js` plus saved copies of pages already opened), a 07:00 daily summary email, and phone notifications (`supabase/step9_summary_push.sql`, edge functions `daily-summary` and `push-notify`)
 
 - [x] **Step 10** – Monthly report for the GM (print or PDF) and saving with no signal: new handovers and fault reports (with photos) wait on the device and send themselves when signal returns (`supabase/step10_report_outbox.sql`, `js/outbox.js`, `js/report.js`)
+- [x] **Step 11** – Contractor key log: lend a key with an optional signature, see who has it and when it's due back, sign it back in. Overdue keys show on the dashboard, the menu badge and the 07:00 summary (`supabase/step11_keys.sql`, `js/keys.js`)
 
 ### How the daily summary and phone alerts are started
 The database holds a random secret in Supabase Vault (only its hash is in `app_settings`).

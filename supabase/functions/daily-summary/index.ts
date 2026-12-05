@@ -1,11 +1,11 @@
 // Supabase Edge Function: daily-summary
-// Sends the 07:00 "yesterday at the club" email to everyone on the Email alerts
+// Sends the 07:00 "yesterday at the club" email to everyone on the Alerts
 // list who has Daily summary switched on.
 //
 // Started two ways:
 //   * by the database's schedule (pg_cron), with the internal secret in the
 //     x-internal-secret header
-//   * by an admin pressing "Send it now" on the Email alerts page, with their session token
+//   * by an admin pressing "Send it now" on the Alerts page, with their session token
 // Either way the database checks who's asking. No admin key is used.
 // Uses the same secrets as notify-flagged-issue: RESEND_API_KEY, EMAIL_FROM, APP_URL.
 // Deploy with "Verify JWT" OFF.
@@ -61,7 +61,7 @@ Deno.serve(async (req) => {
 
     if (!recipients.length) {
       await log(false, "No one has Daily summary switched on");
-      return json({ error: "No one has Daily summary switched on (Admin → Email alerts)" }, 400);
+      return json({ error: "No one has Daily summary switched on (Admin → Alerts)" }, 400);
     }
     if (!Deno.env.get("RESEND_API_KEY") || !Deno.env.get("EMAIL_FROM")) {
       await log(false, "RESEND_API_KEY or EMAIL_FROM secret not set");
@@ -124,6 +124,11 @@ Deno.serve(async (req) => {
       ? list(d.notices.map((n: any) => `${n.important ? '<b style="color:#e5484d">Important:</b> ' : ""}${esc(n.title)} <span style="color:#55707f">(${esc(n.author)})</span>`))
       : "";
 
+    const ukTimeOf = (iso: string) => new Date(iso).toLocaleString("en-GB", { timeZone: "Europe/London", day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" }).replace(",", "");
+    const keysOut = (d.keys_out ?? []).length
+      ? list(d.keys_out.map((k: any) => `${k.overdue ? '<b style="color:#e5484d">Overdue:</b> ' : ""}<b>${esc(k.key)}</b>${k.tag ? ` (${esc(k.tag)})` : ""} with ${esc(k.contractor)}${k.company ? `, ${esc(k.company)}` : ""} <span style="color:#55707f">(out since ${ukTimeOf(k.issued_at)}, due back ${ukTimeOf(k.due_back)})</span>`))
+      : "";
+
     const actionsLine = `${plural(d.actions_open, "handover action")} still open${d.actions_new ? `, ${d.actions_new} added` : ""}${d.actions_done ? `, ${d.actions_done} done` : ""} in the last 24 hours.`;
 
     const html = `
@@ -140,10 +145,11 @@ Deno.serve(async (req) => {
           ${section(`Handovers (${d.handovers.length})`, handovers)}
           ${section("Maintenance", `<p style="margin:0 0 6px;font-weight:bold">Reported</p>${reported}${resolved ? `<p style="margin:12px 0 6px;font-weight:bold">Fixed</p>${resolved}` : ""}`)}
           ${section("Planned jobs", `${planned}${d.pm_done ? `<p style="margin:8px 0 0;color:#55707f">${plural(d.pm_done, "job")} ticked off yesterday.</p>` : ""}`)}
+          ${keysOut ? section("Contractor keys still out", keysOut) : ""}
           ${notices ? section("New notices", notices) : ""}
           <p style="margin:22px 0 0;color:#55707f">${actionsLine}</p>
           ${app ? `<p style="margin:20px 0 0"><a href="${app}/" style="background:#1f6f8b;color:#fff;padding:11px 18px;border-radius:8px;text-decoration:none;font-weight:bold">Open Management Hub</a></p>` : ""}
-          <p style="margin:22px 0 0;font-size:12px;color:#55707f">You get this because Daily summary is switched on for you in Management Hub (Admin, Email alerts).</p>
+          <p style="margin:22px 0 0;font-size:12px;color:#55707f">You get this because Daily summary is switched on for you in Management Hub (Admin, Alerts).</p>
         </div>
       </div>`;
 
