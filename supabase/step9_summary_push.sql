@@ -246,7 +246,7 @@ begin
   else
     perform public._set_setting('vapid_public_key', p_public_key);
   end if;
-  delete from public.push_subscriptions;
+  delete from public.push_subscriptions where id is not null; -- Supabase refuses a DELETE with no WHERE
   insert into public.audit_log (table_name, record_id, action, changed_by, new_data)
   values ('app_settings', null, case when p_public_key is null then 'push_off' else 'push_key_set' end, me.id, null);
 end $$;
