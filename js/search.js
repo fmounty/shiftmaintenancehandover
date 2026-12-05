@@ -1,9 +1,9 @@
 // Quick search: Cmd/Ctrl+K (or "/") from anywhere. Finds handovers, issues,
 // notices and planned jobs, and jumps straight to common actions.
 
-import { rpc } from './supabase.js?v=19';
-import { esc, ukDate, AREA_LABELS, STATUS_LABELS } from './utils.js?v=19';
-import { setThemePref } from './theme.js?v=19';
+import { rpc } from './supabase.js?v=20';
+import { esc, ukDate, AREA_LABELS, STATUS_LABELS } from './utils.js?v=20';
+import { setThemePref } from './theme.js?v=20';
 
 const isMac = /Mac|iPhone|iPad/.test(navigator.platform || navigator.userAgent);
 export const shortcutLabel = isMac ? '⌘K' : 'Ctrl K';
@@ -45,7 +45,7 @@ export function openSearch(me) {
       <div class="qs-input">
         <span aria-hidden="true">⌕</span>
         <input type="search" placeholder="Search everything or jump to a page" autocomplete="off" aria-label="Search" aria-controls="qsResults">
-        <kbd>Esc</kbd>
+        <button type="button" class="qs-close" aria-label="Close search"><span class="qs-close-key">Esc</span><span class="qs-close-x" aria-hidden="true">✕</span></button>
       </div>
       <ul class="qs-results" id="qsResults" role="listbox"></ul>
     </div>`;
@@ -60,6 +60,7 @@ export function openSearch(me) {
   let cache = null; // notices and planned jobs, fetched once per opening
 
   const close = () => {
+    if (!box.isConnected) return;
     open = false; box.remove(); document.body.style.overflow = '';
     prevFocus?.focus?.();
   };
@@ -122,6 +123,8 @@ export function openSearch(me) {
     else if (e.key === 'Escape') { e.preventDefault(); close(); }
   });
   box.addEventListener('mousedown', (e) => { if (e.target === box) close(); });
+  box.querySelector('.qs-close').addEventListener('click', close);
+  box.addEventListener('keydown', (e) => { if (e.key === 'Escape') { e.preventDefault(); close(); } });
   input.focus();
   search();
 }

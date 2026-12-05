@@ -2,20 +2,20 @@
 // Step 1: username + password logins, roles, app layout, team admin and email recipients.
 // Handovers, maintenance and the dashboard are filled in by later steps.
 
-import { rpc, getToken, setToken, isConfigured, callFunction } from './supabase.js?v=19';
-import { APP_NAME, SITE_NAME } from './config.js?v=19';
-import { viewHandovers } from './handovers.js?v=19';
-import { viewMaintenance } from './maintenance.js?v=19';
-import { viewNotices, noticeCard, bindNoticeCards } from './notices.js?v=19';
-import { viewBriefing } from './briefing.js?v=19';
-import { viewInsights } from './insights.js?v=19';
-import { viewPlanned, plannedPanelHtml, bindJobCards } from './planned.js?v=19';
-import { initSearch, openSearch, shortcutLabel } from './search.js?v=19';
-import { viewHistory } from './history.js?v=19';
-import { getThemePref, setThemePref } from './theme.js?v=19';
-import { initOffline } from './offline.js?v=19';
-import { accountPushCard, adminPushCard } from './push.js?v=19';
-import { esc, toast, friendlyError, ukDate, ukTime, ukDateTime, ROLE_LABELS, AREA_LABELS, PRIORITY_LABELS } from './utils.js?v=19';
+import { rpc, getToken, setToken, isConfigured, callFunction } from './supabase.js?v=20';
+import { APP_NAME, SITE_NAME } from './config.js?v=20';
+import { viewHandovers } from './handovers.js?v=20';
+import { viewMaintenance } from './maintenance.js?v=20';
+import { viewNotices, noticeCard, bindNoticeCards } from './notices.js?v=20';
+import { viewBriefing } from './briefing.js?v=20';
+import { viewInsights } from './insights.js?v=20';
+import { viewPlanned, plannedPanelHtml, bindJobCards } from './planned.js?v=20';
+import { initSearch, openSearch, shortcutLabel } from './search.js?v=20';
+import { viewHistory } from './history.js?v=20';
+import { getThemePref, setThemePref } from './theme.js?v=20';
+import { initOffline } from './offline.js?v=20';
+import { accountPushCard, adminPushCard } from './push.js?v=20';
+import { esc, toast, friendlyError, ukDate, ukTime, ukDateTime, ROLE_LABELS, AREA_LABELS, PRIORITY_LABELS } from './utils.js?v=20';
 
 const app = document.getElementById('app');
 const state = { me: null, pulse: null, pulseTimer: null };
