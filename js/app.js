@@ -2,16 +2,19 @@
 // Step 1: username + password logins, roles, app layout, team admin and email recipients.
 // Handovers, maintenance and the dashboard are filled in by later steps.
 
-import { rpc, getToken, setToken, isConfigured } from './supabase.js?v=14';
-import { APP_NAME, SITE_NAME } from './config.js?v=14';
-import { viewHandovers } from './handovers.js?v=14';
-import { viewMaintenance } from './maintenance.js?v=14';
-import { viewNotices, noticeCard, bindNoticeCards } from './notices.js?v=14';
-import { viewHistory } from './history.js?v=14';
-import { esc, toast, friendlyError, ukDate, ukTime, ukDateTime, ROLE_LABELS, AREA_LABELS, PRIORITY_LABELS } from './utils.js?v=14';
+import { rpc, getToken, setToken, isConfigured } from './supabase.js?v=15';
+import { APP_NAME, SITE_NAME } from './config.js?v=15';
+import { viewHandovers } from './handovers.js?v=15';
+import { viewMaintenance } from './maintenance.js?v=15';
+import { viewNotices, noticeCard, bindNoticeCards } from './notices.js?v=15';
+import { viewChecks, checksPanelHtml } from './checklists.js?v=15';
+import { viewBriefing } from './briefing.js?v=15';
+import { viewHistory } from './history.js?v=15';
+import { getThemePref, setThemePref } from './theme.js?v=15';
+import { esc, toast, friendlyError, ukDate, ukTime, ukDateTime, ROLE_LABELS, AREA_LABELS, PRIORITY_LABELS } from './utils.js?v=15';
 
 const app = document.getElementById('app');
-const state = { me: null };
+const state = { me: null, pulse: null, pulseTimer: null };
 
 // ---------------------------------------------------------------- Startup
 async function start() {
@@ -29,13 +32,65 @@ async function start() {
     if (!state.me) setToken(null);
   }
   render();
+  startPulse();
+}
+
+// ---------------------------------------------------------------- Live updates
+// Every 45 seconds (and when the app comes back to the front) ask the database
+// whether anything has changed. The dashboard refreshes itself; other pages
+// show a small "New updates" button so nobody loses what they're typing.
+function startPulse() {
+  clearInterval(state.pulseTimer);
+  state.pulseTimer = setInterval(pulse, 45000);
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) pulse(); });
+  window.addEventListener('focus', pulse);
+  pulse();
+}
+
+let pulsing = false;
+async function pulse() {
+  if (pulsing || document.hidden || !state.me || state.me.must_change_password) return;
+  pulsing = true;
+  try {
+    const p = await rpc('app_pulse');
+    const changed = state.pulse && p.sig !== state.pulse.sig;
+    state.pulse = p;
+    paintBadges();
+    if (changed) {
+      const { path } = currentPath();
+      const view = document.getElementById('view');
+      if (path === '/' && view) routes['/'].view(view, []);
+      else document.getElementById('livePill')?.removeAttribute('hidden');
+    }
+  } catch { /* offline or signed out: try again next time */ }
+  pulsing = false;
+}
+
+function paintBadges() {
+  const p = state.pulse;
+  if (!p) return;
+  const set = (key, value, red = false) => {
+    const b = document.querySelector(`.nav-badge[data-badge="${key}"]`);
+    if (!b) return;
+    b.hidden = !value;
+    b.textContent = value === true ? 'New' : value;
+    b.classList.toggle('red', red);
+  };
+  set('handovers', p.unread_handover);
+  set('notices', p.unread_notices);
+  set('maintenance', p.flagged, true);
+  // the home-screen icon badge, where the device supports it
+  const total = (p.unread_handover ? 1 : 0) + p.unread_notices + p.flagged;
+  try { total ? navigator.setAppBadge?.(total) : navigator.clearAppBadge?.(); } catch { /* not supported */ }
 }
 
 function signedIn(result) {
   setToken(result.token);
   state.me = result.staff;
+  state.pulse = null;
   location.hash = '#/';
   render();
+  pulse();
 }
 
 async function signOut() {
@@ -53,6 +108,8 @@ const routes = {
   '/handovers': { title: 'Handovers', view: (el, rest) => viewHandovers(el, rest, state.me) },
   '/maintenance': { title: 'Maintenance', view: (el, rest) => viewMaintenance(el, rest, state.me) },
   '/history': { title: 'History', view: (el, rest) => viewHistory(el, rest, state.me) },
+  '/briefing': { title: 'Start my shift', view: (el, rest) => viewBriefing(el, rest, state.me) },
+  '/checks': { title: 'Checks', view: (el, rest) => viewChecks(el, rest, state.me) },
   '/notices': { title: 'Notice board', view: (el, rest) => viewNotices(el, rest, state.me) },
   '/account': { title: 'My account', view: viewAccount },
   '/admin/team': { title: 'Team', view: viewTeam, admin: true },
@@ -78,11 +135,12 @@ function render() {
   document.title = `${route.title} – ${APP_NAME}`;
   app.innerHTML = shell(path);
   bindShell();
+  paintBadges();
   route.view(document.getElementById('view'), rest);
 }
 
 function shell(path) {
-  const link = (href, label) => `<a href="#${href}" class="${path === href ? 'active' : ''}">${label}</a>`;
+  const link = (href, label, badge = '') => `<a href="#${href}" class="${path === href ? 'active' : ''}">${label}${badge ? `<span class="nav-badge" data-badge="${badge}" hidden></span>` : ''}</a>`;
   return `
     <header class="topbar">
       <button class="menu-btn" id="menuBtn" aria-label="Menu">☰</button>
@@ -93,19 +151,22 @@ function shell(path) {
     <div class="shell">
       <nav class="sidenav" id="sidenav">
         ${link('/', 'Dashboard')}
-        ${link('/handovers', 'Handovers')}
-        ${link('/maintenance', 'Maintenance')}
-        ${link('/notices', 'Notice board')}
+        ${link('/handovers', 'Handovers', 'handovers')}
+        ${link('/checks', 'Checks')}
+        ${link('/maintenance', 'Maintenance', 'maintenance')}
+        ${link('/notices', 'Notice board', 'notices')}
         ${link('/history', 'History')}
         ${link('/account', 'My account')}
         ${isAdmin() ? `<div class="section">Admin</div>${link('/admin/team', 'Team')}${link('/admin/recipients', 'Email alerts')}` : ''}
       </nav>
       <main id="view"></main>
-    </div>`;
+    </div>
+    <button class="live-pill" id="livePill" hidden>New updates. Tap to refresh</button>`;
 }
 
 function bindShell() {
   document.getElementById('signOut').onclick = signOut;
+  document.getElementById('livePill').onclick = () => render();
   const nav = document.getElementById('sidenav');
   document.getElementById('menuBtn').onclick = () => nav.classList.toggle('open');
   nav.querySelectorAll('a').forEach((a) => a.addEventListener('click', () => nav.classList.remove('open')));
@@ -271,7 +332,8 @@ async function viewDashboard(el) {
           <h1>${greeting}, ${esc(first)}</h1>
           <p id="heroLine">Checking what's happened since the last shift…</p>
           <div class="hero-actions">
-            <a class="btn" href="#/handovers/new">Write handover</a>
+            <a class="btn" href="#/briefing">Start my shift</a>
+            <a class="btn secondary" href="#/handovers/new">Write handover</a>
             <a class="btn secondary" href="#/maintenance/new">Report an issue</a>
           </div>
         </div>
@@ -288,8 +350,14 @@ async function viewDashboard(el) {
     c.innerHTML = `${t.hh}<span class="colon">:</span>${t.mm}`;
   }, 15000);
 
-  let d, notices = [];
-  try { [d, notices] = await Promise.all([rpc('app_dashboard'), rpc('app_notice_list', { p_scope: 'current' }).catch(() => [])]); }
+  let d, notices = [], checks = [];
+  try {
+    [d, notices, checks] = await Promise.all([
+      rpc('app_dashboard'),
+      rpc('app_notice_list', { p_scope: 'current' }).catch(() => []),
+      rpc('app_checklists_today').catch(() => []),
+    ]);
+  }
   catch (err) { el.querySelector('#dashBody').innerHTML = `<div class="alert error">${esc(friendlyError(err))}</div>`; return; }
   if (!document.body.contains(el)) return;
 
@@ -396,14 +464,23 @@ async function viewDashboard(el) {
     </div>
     <div class="dash-cols">
       <div>${handoverPanel}${attentionPanel}</div>
-      <div>${clubPanel}${noticePanel}${crewPanel}</div>
+      <div>${checksPanelHtml(checks)}${clubPanel}${noticePanel}${crewPanel}</div>
     </div>`;
   bindNoticeCards(el.querySelector('#dashBody'), unread, () => viewDashboard(el));
 }
 
 function viewAccount(el) {
+  const pref = getThemePref();
   el.innerHTML = `
     <h1>My account</h1>
+    <div class="card">
+      <h2>Appearance</h2>
+      <p class="muted" style="margin-top:0">Night mode is easier on the eyes on late shifts. This is saved on this device.</p>
+      <div class="theme-pick" role="radiogroup" aria-label="Appearance">
+        ${[['auto', 'Automatic', 'Follows your device'], ['light', 'Light', 'Always light'], ['dark', 'Night', 'Always dark']].map(([v, l, d]) => `
+          <label><input type="radio" name="theme" value="${v}" ${pref === v ? 'checked' : ''}><span>${l}<small>${d}</small></span></label>`).join('')}
+      </div>
+    </div>
     <div class="card">
       <form id="nameForm">
         <label for="fullName">Name</label>
@@ -428,6 +505,7 @@ function viewAccount(el) {
       </form>
     </div>`;
 
+  el.querySelectorAll('input[name=theme]').forEach((r) => r.onchange = () => setThemePref(r.value));
   el.querySelector('#nameForm').onsubmit = async (e) => {
     e.preventDefault();
     const full_name = el.querySelector('#fullName').value.trim();

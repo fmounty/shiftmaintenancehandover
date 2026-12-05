@@ -57,6 +57,7 @@ const ERRORS = {
   already_set_up: 'The app has already been set up. Please sign in.',
   bad_request: 'Please check the details and try again.',
   not_found: 'That record no longer exists.',
+  run_completed: 'Those checks have already been completed and can\'t be changed.',
   too_many_photos: 'That issue already has the maximum of 6 photos.',
 };
 
