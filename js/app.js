@@ -2,15 +2,18 @@
 // Step 1: username + password logins, roles, app layout, team admin and email recipients.
 // Handovers, maintenance and the dashboard are filled in by later steps.
 
-import { rpc, getToken, setToken, isConfigured } from './supabase.js?v=16';
-import { APP_NAME, SITE_NAME } from './config.js?v=16';
-import { viewHandovers } from './handovers.js?v=16';
-import { viewMaintenance } from './maintenance.js?v=16';
-import { viewNotices, noticeCard, bindNoticeCards } from './notices.js?v=16';
-import { viewBriefing } from './briefing.js?v=16';
-import { viewHistory } from './history.js?v=16';
-import { getThemePref, setThemePref } from './theme.js?v=16';
-import { esc, toast, friendlyError, ukDate, ukTime, ukDateTime, ROLE_LABELS, AREA_LABELS, PRIORITY_LABELS } from './utils.js?v=16';
+import { rpc, getToken, setToken, isConfigured } from './supabase.js?v=17';
+import { APP_NAME, SITE_NAME } from './config.js?v=17';
+import { viewHandovers } from './handovers.js?v=17';
+import { viewMaintenance } from './maintenance.js?v=17';
+import { viewNotices, noticeCard, bindNoticeCards } from './notices.js?v=17';
+import { viewBriefing } from './briefing.js?v=17';
+import { viewInsights } from './insights.js?v=17';
+import { viewPlanned, plannedPanelHtml, bindJobCards } from './planned.js?v=17';
+import { initSearch, openSearch, shortcutLabel } from './search.js?v=17';
+import { viewHistory } from './history.js?v=17';
+import { getThemePref, setThemePref } from './theme.js?v=17';
+import { esc, toast, friendlyError, ukDate, ukTime, ukDateTime, ROLE_LABELS, AREA_LABELS, PRIORITY_LABELS } from './utils.js?v=17';
 
 const app = document.getElementById('app');
 const state = { me: null, pulse: null, pulseTimer: null };
@@ -25,6 +28,7 @@ async function start() {
     render();
   });
   window.addEventListener('hashchange', render);
+  initSearch(() => (state.me && !state.me.must_change_password ? state.me : null));
 
   if (getToken()) {
     try { state.me = await rpc('app_whoami'); } catch { state.me = null; }
@@ -78,8 +82,9 @@ function paintBadges() {
   set('handovers', p.unread_handover);
   set('notices', p.unread_notices);
   set('maintenance', p.flagged, true);
+  set('planned', p.pm_due);
   // the home-screen icon badge, where the device supports it
-  const total = (p.unread_handover ? 1 : 0) + p.unread_notices + p.flagged;
+  const total = (p.unread_handover ? 1 : 0) + p.unread_notices + p.flagged + (p.pm_due || 0);
   try { total ? navigator.setAppBadge?.(total) : navigator.clearAppBadge?.(); } catch { /* not supported */ }
 }
 
@@ -100,6 +105,7 @@ async function signOut() {
 }
 
 const isAdmin = () => state.me?.role === 'admin';
+const isManager = () => ['admin', 'duty_manager'].includes(state.me?.role);
 
 // ---------------------------------------------------------------- Router
 const routes = {
@@ -108,6 +114,8 @@ const routes = {
   '/maintenance': { title: 'Maintenance', view: (el, rest) => viewMaintenance(el, rest, state.me) },
   '/history': { title: 'History', view: (el, rest) => viewHistory(el, rest, state.me) },
   '/briefing': { title: 'Start my shift', view: (el, rest) => viewBriefing(el, rest, state.me) },
+  '/planned': { title: 'Planned maintenance', view: (el, rest) => viewPlanned(el, rest, state.me) },
+  '/insights': { title: 'Insights', view: (el, rest) => viewInsights(el, rest, state.me), manager: true },
   '/notices': { title: 'Notice board', view: (el, rest) => viewNotices(el, rest, state.me) },
   '/account': { title: 'My account', view: viewAccount },
   '/admin/team': { title: 'Team', view: viewTeam, admin: true },
@@ -129,6 +137,7 @@ function render() {
   const { path, rest } = currentPath();
   const route = routes[path];
   if (route.admin && !isAdmin()) { location.hash = '#/'; return; }
+  if (route.manager && !isManager()) { location.hash = '#/'; return; }
 
   document.title = `${route.title} – ${APP_NAME}`;
   app.innerHTML = shell(path);
@@ -143,6 +152,7 @@ function shell(path) {
     <header class="topbar">
       <button class="menu-btn" id="menuBtn" aria-label="Menu">☰</button>
       <a class="brand" href="#/">${esc(APP_NAME)} <span>${esc(SITE_NAME)}</span></a>
+      <button class="search-btn" id="searchBtn" type="button" aria-label="Search"><span aria-hidden="true">⌕</span><span class="sb-text">Search</span><kbd>${shortcutLabel}</kbd></button>
       <span class="who">${esc(state.me.full_name || state.me.username)}, ${ROLE_LABELS[state.me.role]}</span>
       <button class="btn small secondary" id="signOut">Sign out</button>
     </header>
@@ -151,8 +161,10 @@ function shell(path) {
         ${link('/', 'Dashboard')}
         ${link('/handovers', 'Handovers', 'handovers')}
         ${link('/maintenance', 'Maintenance', 'maintenance')}
+        ${link('/planned', 'Planned jobs', 'planned')}
         ${link('/notices', 'Notice board', 'notices')}
         ${link('/history', 'History')}
+        ${isManager() ? link('/insights', 'Insights') : ''}
         ${link('/account', 'My account')}
         ${isAdmin() ? `<div class="section">Admin</div>${link('/admin/team', 'Team')}${link('/admin/recipients', 'Email alerts')}` : ''}
       </nav>
@@ -164,6 +176,7 @@ function shell(path) {
 function bindShell() {
   document.getElementById('signOut').onclick = signOut;
   document.getElementById('livePill').onclick = () => render();
+  document.getElementById('searchBtn').onclick = () => openSearch(state.me);
   const nav = document.getElementById('sidenav');
   document.getElementById('menuBtn').onclick = () => nav.classList.toggle('open');
   nav.querySelectorAll('a').forEach((a) => a.addEventListener('click', () => nav.classList.remove('open')));
@@ -347,11 +360,12 @@ async function viewDashboard(el) {
     c.innerHTML = `${t.hh}<span class="colon">:</span>${t.mm}`;
   }, 15000);
 
-  let d, notices = [];
+  let d, notices = [], planned = [];
   try {
-    [d, notices] = await Promise.all([
+    [d, notices, planned] = await Promise.all([
       rpc('app_dashboard'),
       rpc('app_notice_list', { p_scope: 'current' }).catch(() => []),
+      rpc('app_pm_list').catch(() => []),
     ]);
   }
   catch (err) { el.querySelector('#dashBody').innerHTML = `<div class="alert error">${esc(friendlyError(err))}</div>`; return; }
@@ -460,9 +474,10 @@ async function viewDashboard(el) {
     </div>
     <div class="dash-cols">
       <div>${handoverPanel}${attentionPanel}</div>
-      <div>${clubPanel}${noticePanel}${crewPanel}</div>
+      <div>${plannedPanelHtml(planned)}${clubPanel}${noticePanel}${crewPanel}</div>
     </div>`;
   bindNoticeCards(el.querySelector('#dashBody'), unread, () => viewDashboard(el));
+  bindJobCards(el.querySelector('#dashBody'), () => viewDashboard(el));
 }
 
 function viewAccount(el) {

@@ -41,6 +41,7 @@ own `staff` table:
 - [x] **Step 5** – photos on maintenance issues, notice board, print or save a handover as PDF (`supabase/step5_photos_notices.sql`)
 - [ ] ~~Step 6 – shift checklists~~: built, then removed from the app on 05/12/2026 (checks are done in house). The database tables in `supabase/step6_checklists.sql` are unused.
 - [x] **Step 7** – Start my shift briefing, night mode, live updates and menu badges (`supabase/step7_live.sql`)
+- [x] **Step 8** – Insights page, planned maintenance schedule and quick search (Cmd/Ctrl+K) (`supabase/step8_insights_planned.sql`)
 
 ## Setup
 
