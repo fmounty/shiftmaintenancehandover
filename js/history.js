@@ -1,7 +1,7 @@
 // Step 4 – history and search across handovers and maintenance, plus an activity log for managers.
 
-import { rpc } from './supabase.js?v=27';
-import { esc, friendlyError, ukDate, ukTime, ukDateTime, AREA_LABELS, STATUS_LABELS, PRIORITY_LABELS, priorityBadge } from './utils.js?v=27';
+import { rpc } from './supabase.js?v=28';
+import { esc, friendlyError, ukDate, ukTime, ukDateTime, AREA_LABELS, STATUS_LABELS, PRIORITY_LABELS, priorityBadge, isManagerRole } from './utils.js?v=28';
 
 const TABS = [['handovers', 'Handovers'], ['maintenance', 'Maintenance'], ['activity', 'Activity']];
 
@@ -29,7 +29,7 @@ const FIELD_NAMES = {
 let staffCache;
 
 export async function viewHistory(el, rest, me) {
-  const isManager = ['admin', 'duty_manager'].includes(me.role);
+  const isManager = isManagerRole(me.role);
   const tabs = TABS.filter(([k]) => k !== 'activity' || isManager);
   const tab = tabs.some(([k]) => k === rest[0]) ? rest[0] : 'handovers';
 

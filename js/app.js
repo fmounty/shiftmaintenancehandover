@@ -2,23 +2,23 @@
 // Step 1: username + password logins, roles, app layout, team admin and email recipients.
 // Handovers, maintenance and the dashboard are filled in by later steps.
 
-import { rpc, getToken, setToken, isConfigured, callFunction } from './supabase.js?v=27';
-import { APP_NAME, SITE_NAME } from './config.js?v=27';
-import { viewHandovers } from './handovers.js?v=27';
-import { viewMaintenance } from './maintenance.js?v=27';
-import { viewNotices, noticeCard, bindNoticeCards } from './notices.js?v=27';
-import { viewBriefing } from './briefing.js?v=27';
-import { viewInsights } from './insights.js?v=27';
-import { viewPlanned, plannedPanelHtml, bindJobCards } from './planned.js?v=27';
-import { initSearch, openSearch, shortcutLabel } from './search.js?v=27';
-import { viewHistory } from './history.js?v=27';
-import { getThemePref, setThemePref } from './theme.js?v=27';
-import { initOffline } from './offline.js?v=27';
-import { viewReport } from './report.js?v=27';
-import { viewKeys, keysPanelHtml } from './keys.js?v=27';
-import { setOutboxUser, flushOutbox, outbox } from './outbox.js?v=27';
-import { accountPushCard, adminPushCard } from './push.js?v=27';
-import { esc, toast, friendlyError, ukDate, ukTime, ukDateTime, ROLE_LABELS, AREA_LABELS, PRIORITY_LABELS } from './utils.js?v=27';
+import { rpc, getToken, setToken, isConfigured, callFunction } from './supabase.js?v=28';
+import { APP_NAME, SITE_NAME } from './config.js?v=28';
+import { viewHandovers } from './handovers.js?v=28';
+import { viewMaintenance } from './maintenance.js?v=28';
+import { viewNotices, noticeCard, bindNoticeCards } from './notices.js?v=28';
+import { viewBriefing } from './briefing.js?v=28';
+import { viewInsights } from './insights.js?v=28';
+import { viewPlanned, plannedPanelHtml, bindJobCards } from './planned.js?v=28';
+import { initSearch, openSearch, shortcutLabel } from './search.js?v=28';
+import { viewHistory } from './history.js?v=28';
+import { getThemePref, setThemePref } from './theme.js?v=28';
+import { initOffline } from './offline.js?v=28';
+import { viewReport } from './report.js?v=28';
+import { viewKeys, keysPanelHtml } from './keys.js?v=28';
+import { setOutboxUser, flushOutbox, outbox } from './outbox.js?v=28';
+import { accountPushCard, adminPushCard } from './push.js?v=28';
+import { esc, toast, friendlyError, ukDate, ukTime, ukDateTime, ROLE_LABELS, AREA_LABELS, PRIORITY_LABELS, isManagerRole, isAdminRole } from './utils.js?v=28';
 
 const app = document.getElementById('app');
 const state = { me: null, pulse: null, pulseTimer: null };
@@ -133,8 +133,8 @@ async function signOut() {
   render();
 }
 
-const isAdmin = () => state.me?.role === 'admin';
-const isManager = () => ['admin', 'duty_manager'].includes(state.me?.role);
+const isAdmin = () => isAdminRole(state.me?.role);
+const isManager = () => isManagerRole(state.me?.role);
 
 // ---------------------------------------------------------------- Router
 const routes = {
@@ -212,7 +212,7 @@ function shell(path) {
       <button class="menu-btn" id="menuBtn" aria-label="Menu">☰</button>
       <a class="brand" href="#/">${esc(APP_NAME)} <span>${esc(SITE_NAME)}</span></a>
       <button class="search-btn" id="searchBtn" type="button" aria-label="Search"><span aria-hidden="true">⌕</span><span class="sb-text">Search</span><kbd>${shortcutLabel}</kbd></button>
-      <span class="who">${esc(state.me.full_name || state.me.username)}, ${ROLE_LABELS[state.me.role]}</span>
+      <span class="who">${esc(state.me.full_name || state.me.username)}, ${ROLE_LABELS[state.me.role] || ''}</span>
       <button class="btn small secondary" id="signOut">Sign out</button>
     </header>
     <div class="shell">
@@ -515,7 +515,7 @@ async function viewDashboard(el) {
       </div>
     </div>`;
 
-  const isMgr = ['admin', 'duty_manager'].includes(state.me.role);
+  const isMgr = isManagerRole(state.me.role);
   const read = notices.filter((n) => n.read_by_me);
   const noticePanel = `
     <div class="panel">
@@ -593,7 +593,7 @@ function viewAccount(el) {
         <label>Username</label>
         <input value="${esc(state.me.username)}" disabled>
         <label>Role</label>
-        <input value="${ROLE_LABELS[state.me.role]}" disabled>
+        <input value="${ROLE_LABELS[state.me.role] || ''}" disabled>
         <p><button class="btn" type="submit">Save name</button></p>
       </form>
     </div>

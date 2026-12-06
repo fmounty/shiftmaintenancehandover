@@ -1,8 +1,8 @@
 // Step 2 – shift handovers: list, write/edit, read and acknowledge, open actions.
 
-import { rpc } from './supabase.js?v=27';
-import { queueHandover, isOfflineError, newRef } from './outbox.js?v=27';
-import { esc, toast, friendlyError, ukDate, ukTime, ukDateTime, PRIORITY_LABELS, priorityBadge } from './utils.js?v=27';
+import { rpc } from './supabase.js?v=28';
+import { queueHandover, isOfflineError, newRef } from './outbox.js?v=28';
+import { esc, toast, friendlyError, ukDate, ukTime, ukDateTime, PRIORITY_LABELS, priorityBadge, isManagerRole } from './utils.js?v=28';
 
 const NEED_TO_KNOW = [
   ['member_incidents', 'Member incidents', 'Complaints, accidents, behaviour, anything involving a member'],
@@ -144,7 +144,7 @@ async function detailView(el, me, id) {
   try { [h, staff] = await Promise.all([rpc('app_handover_get', { p_id: id }), staffList()]); } catch (err) { return errorBox(el, err); }
 
   const needsAck = !h.is_mine && !h.acknowledged_by_me;
-  const isManager = ['admin', 'duty_manager'].includes(me.role);
+  const isManager = isManagerRole(me.role);
   const filled = NEED_TO_KNOW.filter(([key]) => (h[key] || '').trim());
 
   el.innerHTML = `

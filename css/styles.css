@@ -232,7 +232,7 @@ table.list th { font-size: .85rem; color: var(--muted); font-weight: 700; }
 .crew { display: flex; flex-wrap: wrap; gap: .5rem; }
 .crew span { display: inline-flex; align-items: center; gap: .45rem; padding: .3rem .7rem .3rem .3rem; background: var(--tile); border-radius: 999px; font-weight: 700; font-size: .95rem; }
 .crew i { width: 1.8rem; height: 1.8rem; border-radius: 50%; display: grid; place-items: center; font-style: normal; font-size: .8rem; background: var(--deep); color: #fff; }
-.crew i.admin { background: var(--water); }
+.crew i.admin, .crew i.maintenance_operative { background: var(--water); }
 
 @media (prefers-reduced-motion: no-preference) {
   .clock .colon { animation: blink 2s steps(1) infinite; }

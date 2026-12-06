@@ -1,11 +1,11 @@
 // Planned maintenance: recurring jobs (e.g. "clean strainer baskets every 2 weeks").
 
-import { rpc } from './supabase.js?v=27';
-import { esc, toast, friendlyError, ukDate, ukDateTime, AREA_LABELS } from './utils.js?v=27';
+import { rpc } from './supabase.js?v=28';
+import { esc, toast, friendlyError, ukDate, ukDateTime, AREA_LABELS, isManagerRole } from './utils.js?v=28';
 
 const UNITS = { day: ['day', 'days'], week: ['week', 'weeks'], month: ['month', 'months'] };
 const GROUPS = [['overdue', 'Overdue'], ['today', 'Due today'], ['soon', 'Due in the next 7 days'], ['later', 'Later'], ['paused', 'Paused']];
-const isManager = (me) => ['admin', 'duty_manager'].includes(me.role);
+const isManager = (me) => isManagerRole(me.role);
 const londonToday = () => new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/London' }).format(new Date());
 
 const every = (t) => (t.every_n === 1 ? `Every ${UNITS[t.unit][0]}` : `Every ${t.every_n} ${UNITS[t.unit][1]}`);

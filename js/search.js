@@ -1,21 +1,21 @@
 // Quick search: Cmd/Ctrl+K (or "/") from anywhere. Finds handovers, issues,
 // notices and planned jobs, and jumps straight to common actions.
 
-import { rpc } from './supabase.js?v=27';
-import { esc, ukDate, AREA_LABELS, STATUS_LABELS } from './utils.js?v=27';
-import { setThemePref } from './theme.js?v=27';
+import { rpc } from './supabase.js?v=28';
+import { esc, ukDate, AREA_LABELS, STATUS_LABELS, isManagerRole, isAdminRole } from './utils.js?v=28';
+import { setThemePref } from './theme.js?v=28';
 
 const isMac = /Mac|iPhone|iPad/.test(navigator.platform || navigator.userAgent);
 export const shortcutLabel = isMac ? '⌘K' : 'Ctrl K';
 
 function commands(me) {
-  const mgr = ['admin', 'duty_manager'].includes(me.role);
+  const mgr = isManagerRole(me.role);
   return [
     ['Start my shift', '#/briefing'], ['Write a handover', '#/handovers/new'], ['Report an issue', '#/maintenance/new'],
     ['Dashboard', '#/'], ['Handovers', '#/handovers'], ['Open actions', '#/handovers/actions'], ['Maintenance log', '#/maintenance'],
     ['Planned jobs', '#/planned'], mgr && ['Add a planned job', '#/planned/new'], ['Notice board', '#/notices'],
     mgr && ['Post a notice', '#/notices/new'], ['History and search', '#/history'], ['Lend a key', '#/keys/lend'], ['Contractor keys', '#/keys'], mgr && ['Insights', '#/insights'], mgr && ['Monthly report', '#/report'],
-    ['My account', '#/account'], me.role === 'admin' && ['Team', '#/admin/team'], me.role === 'admin' && ['Alerts (email and phone)', '#/admin/recipients'],
+    ['My account', '#/account'], isAdminRole(me.role) && ['Team', '#/admin/team'], isAdminRole(me.role) && ['Alerts (email and phone)', '#/admin/recipients'],
     ['Switch to night mode', () => setThemePref('dark')], ['Switch to light mode', () => setThemePref('light')],
   ].filter(Boolean).map(([label, go]) => ({ kind: 'Go to', label, go }));
 }

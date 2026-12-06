@@ -22,7 +22,21 @@ export function esc(value) {
   return String(value ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 }
 
-export const ROLE_LABELS = { staff: 'Staff', duty_manager: 'Duty Manager', admin: 'Admin' };
+// Roles in the order they're offered on the Team page. The old Staff role is no longer offered.
+export const ROLE_LABELS = {
+  duty_manager: 'Duty Manager',
+  general_manager: 'General Manager',
+  assistant_general_manager: 'Assistant General Manager',
+  health_safety_manager: 'Health and Safety Manager',
+  clubroom_manager: 'Clubroom Manager',
+  activities_manager: 'Activities Manager',
+  maintenance_operative: 'Maintenance Operative',
+  admin: 'Admin',
+};
+// Admin-level roles can manage the team and alerts. Every role here can do what a duty manager can.
+export const ADMIN_ROLES = ['admin', 'maintenance_operative'];
+export const isAdminRole = (role) => ADMIN_ROLES.includes(role);
+export const isManagerRole = (role) => role in ROLE_LABELS;
 export const PRIORITY_LABELS = { low: 'Low', medium: 'Medium', high: 'High', urgent: 'Urgent' };
 export const STATUS_LABELS = { open: 'Open', in_progress: 'In Progress', resolved: 'Resolved' };
 export const AREA_LABELS = {
@@ -55,7 +69,7 @@ const ERRORS = {
   bad_username: 'Usernames must be 2–30 characters: lowercase letters, numbers, dots, dashes or underscores.',
   username_taken: 'That username is already in use.',
   forbidden: "You don't have permission to do that.",
-  cannot_change_self: "You can't remove your own admin role or deactivate yourself.",
+  cannot_change_self: "You can't take away your own admin access or deactivate yourself.",
   already_set_up: 'The app has already been set up. Please sign in.',
   bad_request: 'Please check the details and try again.',
   key_out: "That key is already out. Sign it back in before lending it again.",
