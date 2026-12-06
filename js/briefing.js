@@ -1,7 +1,7 @@
 // "Start my shift": one guided pass through everything the incoming manager needs.
 
-import { rpc } from './supabase.js?v=46';
-import { esc, toast, friendlyError, ukDate, ukTime, ukDateTime, AREA_LABELS, PRIORITY_LABELS, priorityBadge } from './utils.js?v=46';
+import { rpc } from './supabase.js?v=47';
+import { esc, toast, friendlyError, ukDate, ukTime, ukDateTime, AREA_LABELS, PRIORITY_LABELS, priorityBadge } from './utils.js?v=47';
 
 // Handover sections shown in the briefing, in handover order (older boxes after).
 const NTK = [
@@ -146,7 +146,8 @@ function actionsStep(list, me) {
         <div class="action-main">
           <div class="action-text">${esc(a.description)}</div>
           <div class="action-meta">${priorityBadge(a.priority)}<span>${a.assignee_id === me.id ? 'For you' : 'Anyone'}</span>
-            <a href="#/handovers/${a.handover_id}">From ${esc(a.handover_author)}, ${ukDate(a.shift_date)}</a></div>
+            ${a.due_date ? `<span${a.overdue ? ' class="due-late"' : ''}>${a.overdue ? 'Overdue, was due' : 'Due'} ${ukDate(a.due_date)}</span>` : ''}
+            ${a.handover_id ? `<a href="#/handovers/${a.handover_id}">From ${esc(a.handover_author)}, ${ukDate(a.shift_date)}</a>` : a.assigned_by_name && a.assigned_by !== me.id ? `<span>From ${esc(a.assigned_by_name)}</span>` : ''}</div>
         </div>
       </li>`).join('')}</ul>`;
 }

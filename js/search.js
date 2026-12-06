@@ -1,9 +1,9 @@
 // Quick search: Cmd/Ctrl+K (or "/") from anywhere. Finds handovers, issues,
 // notices and planned jobs, and jumps straight to common actions.
 
-import { rpc } from './supabase.js?v=46';
-import { esc, ukDate, AREA_LABELS, STATUS_LABELS, isManagerRole, isAdminRole } from './utils.js?v=46';
-import { setThemePref } from './theme.js?v=46';
+import { rpc } from './supabase.js?v=47';
+import { esc, ukDate, AREA_LABELS, STATUS_LABELS, isManagerRole, isAdminRole } from './utils.js?v=47';
+import { setThemePref } from './theme.js?v=47';
 
 const isMac = /Mac|iPhone|iPad/.test(navigator.platform || navigator.userAgent);
 export const shortcutLabel = isMac ? '⌘K' : 'Ctrl K';
@@ -12,7 +12,7 @@ function commands(me) {
   const mgr = isManagerRole(me.role);
   return [
     ['Start my shift', '#/briefing'], ['Write a handover', '#/handovers/new'], ['Report an issue', '#/maintenance/new'],
-    ['Dashboard', '#/'], ['Handovers', '#/handovers'], ['Open actions', '#/handovers/actions'], ['Maintenance log', '#/maintenance'],
+    ['Dashboard', '#/'], ['Handovers', '#/handovers'], ['Actions', '#/actions'], ['Assign an action', '#/actions'], ['Maintenance log', '#/maintenance'],
     ['Planned jobs', '#/planned'], mgr && ['Add a planned job', '#/planned/new'], ['Notice board', '#/notices'],
     mgr && ['Post a notice', '#/notices/new'], ['History and search', '#/history'], ['Lend a key', '#/keys/lend'], ['Contractor keys', '#/keys'], mgr && ['Insights', '#/insights'], mgr && ['Monthly report', '#/report'],
     ['My account', '#/account'], isAdminRole(me.role) && ['Team', '#/admin/team'], isAdminRole(me.role) && ['Alerts (email and phone)', '#/admin/recipients'],

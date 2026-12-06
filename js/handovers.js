@@ -1,9 +1,9 @@
 // Step 2 – shift handovers: list, write/edit, read and acknowledge, open actions.
 
-import { rpc, notifyFlaggedIssue } from './supabase.js?v=46';
-import { queueHandover, queueIssue, isOfflineError, newRef } from './outbox.js?v=46';
-import { detectIssues } from './detect.js?v=46';
-import { esc, toast, friendlyError, ukDate, ukTime, ukDateTime, PRIORITY_LABELS, priorityBadge, isManagerRole, sensitiveNotice, AREA_LABELS, STATUS_LABELS, SENSITIVE_NOTE_SHORT } from './utils.js?v=46';
+import { rpc, notifyFlaggedIssue } from './supabase.js?v=47';
+import { queueHandover, queueIssue, isOfflineError, newRef } from './outbox.js?v=47';
+import { detectIssues } from './detect.js?v=47';
+import { esc, toast, friendlyError, ukDate, ukTime, ukDateTime, PRIORITY_LABELS, priorityBadge, isManagerRole, sensitiveNotice, AREA_LABELS, STATUS_LABELS, SENSITIVE_NOTE_SHORT } from './utils.js?v=47';
 
 // The handover's sections, in the order they appear. 'maintenance_notes' sits with the
 // maintenance issue cards; 'member_experience_notes' sits with the % score.
@@ -65,7 +65,7 @@ async function staffList() {
 export function viewHandovers(el, rest, me) {
   const [first, second] = rest;
   if (!first) return listView(el, me, 'handovers');
-  if (first === 'actions') return listView(el, me, 'actions');
+  if (first === 'actions') { location.replace('#/actions'); return; }
   if (first === 'new') return formView(el, me, null);
   if (second === 'edit') return formView(el, me, first);
   return detailView(el, me, first);
@@ -84,7 +84,7 @@ async function listView(el, me, tab) {
     </div>
     <nav class="tabs" aria-label="Handover views">
       <a href="#/handovers" class="${tab === 'handovers' ? 'active' : ''}">Handovers</a>
-      <a href="#/handovers/actions" class="${tab === 'actions' ? 'active' : ''}">Open actions</a>
+      <a href="#/actions">Actions</a>
     </nav>
     <div id="listBody"><p class="muted">Loading…</p></div>`;
   const body = el.querySelector('#listBody');

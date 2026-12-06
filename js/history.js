@@ -1,7 +1,7 @@
 // Step 4 – history and search across handovers and maintenance, plus an activity log for managers.
 
-import { rpc } from './supabase.js?v=46';
-import { esc, friendlyError, ukDate, ukTime, ukDateTime, AREA_LABELS, STATUS_LABELS, PRIORITY_LABELS, priorityBadge, isManagerRole } from './utils.js?v=46';
+import { rpc } from './supabase.js?v=47';
+import { esc, friendlyError, ukDate, ukTime, ukDateTime, AREA_LABELS, STATUS_LABELS, PRIORITY_LABELS, priorityBadge, isManagerRole } from './utils.js?v=47';
 
 const TABS = [['handovers', 'Handovers'], ['maintenance', 'Maintenance'], ['activity', 'Activity']];
 
@@ -26,7 +26,7 @@ const FIELD_NAMES = {
   pools_spa: 'pools & spa', gym_groupex: 'gym & groupex', maintenance_notes: 'maintenance notes', deliveries: 'deliveries',
   member_experience_score: 'member experience score', member_experience_notes: 'member experience', energy_utilities: 'energy & utilities',
   completed_by: 'completed', completed_at: 'completed', resolved_at: 'resolved', flagged_by: 'flag', flagged_at: 'flag',
-  job_title: 'job title', name: 'name',
+  job_title: 'job title', name: 'name', due_date: 'due date', assigned_by: 'assignee',
 };
 
 let staffCache;
@@ -172,7 +172,8 @@ function describe(a) {
 
 function activityLink(a) {
   if (a.action === 'DELETE') return null;
-  if (a.table === 'handovers' || a.table === 'handover_actions') return `#/handovers/${a.link_id}`;
+  if (a.table === 'handover_actions') return a.link_id ? `#/handovers/${a.link_id}` : '#/actions';
+  if (a.table === 'handovers') return `#/handovers/${a.link_id}`;
   if (a.table === 'maintenance_issues') return `#/maintenance/${a.link_id}`;
   if (a.table === 'staff') return '#/admin/team';
   if (a.table === 'notification_recipients') return '#/admin/recipients';

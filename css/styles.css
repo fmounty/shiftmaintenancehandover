@@ -1225,3 +1225,40 @@ body.net-shown main { padding-bottom: 7rem; }
 .flag-row-text { margin: 0; padding-top: 0; font-weight: 400; cursor: pointer; line-height: 1.45; }
 .flag-row-text .muted { font-size: .93rem; }
 .det-opts .d-pri { min-width: 7.6rem; } .det-opts .d-area { min-width: 9.5rem; }
+
+/* ---------- Actions page ---------- */
+.act-new textarea { margin: 0 0 .9rem; min-height: 3.6rem; }
+.act-new-row { display: grid; grid-template-columns: minmax(10rem, 1.2fr) 8.5rem minmax(13rem, 1.4fr) auto; gap: .75rem; align-items: start; }
+.act-new-row label { margin: 0 0 .35rem; display: block; }
+.act-new-row select, .act-new-row input { margin: 0; }
+.act-new-row .btn { height: 2.85rem; padding-inline: 1.6rem; }
+.act-due .quick-dates { margin-top: .4rem; }
+.act-new-row > .btn { margin-top: var(--act-label-h, 1.75rem); }
+@media (max-width: 760px) {
+  .act-new-row { grid-template-columns: 1fr 1fr; }
+  .act-due { grid-column: 1 / -1; }
+  .act-new-row > .btn { grid-column: 1 / -1; margin-top: 0; width: 100%; }
+}
+.tabs .tab-count { display: inline-block; min-width: 1.35rem; padding: 0 .4rem; margin-left: .2rem; border-radius: 999px; background: var(--tile); color: var(--muted); font-size: .78rem; text-align: center; }
+.tabs a.active .tab-count { background: var(--water); color: #fff; }
+.act-side { display: flex; flex-direction: column; gap: .4rem; align-items: flex-end; flex: none; }
+.act-side select { width: 12rem; margin: 0; padding: .35rem .55rem; font-size: .9rem; }
+.act-btns { display: flex; gap: .35rem; }
+.due-late { color: var(--rope); font-weight: 700; }
+.due-today { color: var(--amber); font-weight: 700; }
+.act-overdue { border-color: rgba(229, 72, 77, .45); }
+.act-edit { margin-top: .6rem; }
+.act-edit[hidden] { display: none; }
+.act-edit textarea { margin: 0 0 .5rem; }
+.act-edit-row { display: flex; gap: .4rem; flex-wrap: wrap; align-items: center; }
+.act-edit-row select, .act-edit-row input { width: auto; margin: 0; padding: .35rem .55rem; font-size: .9rem; }
+@media (max-width: 640px) {
+  .action:has(.act-side) { flex-wrap: wrap; }
+  .act-side { flex-direction: row; width: 100%; padding-left: 2.15rem; align-items: center; }
+  .act-side select { flex: 1; width: auto; }
+}
+#actTabs { overflow-x: auto; scrollbar-width: none; }
+#actTabs::-webkit-scrollbar { display: none; }
+#actTabs a { white-space: nowrap; flex: none; }
+.act-edit-row .e-pri { min-width: 7.6rem; }
+@media (max-width: 640px) { #actTabs a { padding: .6rem .7rem; } }

@@ -2,23 +2,24 @@
 // Step 1: username + password logins, roles, app layout, team admin and email recipients.
 // Handovers, maintenance and the dashboard are filled in by later steps.
 
-import { rpc, getToken, setToken, isConfigured, callFunction } from './supabase.js?v=46';
-import { APP_NAME, SITE_NAME } from './config.js?v=46';
-import { viewHandovers } from './handovers.js?v=46';
-import { viewMaintenance } from './maintenance.js?v=46';
-import { viewNotices, noticeCard, bindNoticeCards } from './notices.js?v=46';
-import { viewBriefing } from './briefing.js?v=46';
-import { viewInsights } from './insights.js?v=46';
-import { viewPlanned, plannedPanelHtml, bindJobCards } from './planned.js?v=46';
-import { initSearch, openSearch, shortcutLabel } from './search.js?v=46';
-import { viewHistory } from './history.js?v=46';
-import { getThemePref, setThemePref } from './theme.js?v=46';
-import { initOffline } from './offline.js?v=46';
-import { viewReport } from './report.js?v=46';
-import { viewKeys, keysPanelHtml } from './keys.js?v=46';
-import { setOutboxUser, flushOutbox, outbox } from './outbox.js?v=46';
-import { accountPushCard, adminPushCard } from './push.js?v=46';
-import { esc, toast, friendlyError, ukDate, ukTime, ukDateTime, ROLE_LABELS, AREA_LABELS, PRIORITY_LABELS, isManagerRole, isAdminRole } from './utils.js?v=46';
+import { rpc, getToken, setToken, isConfigured, callFunction } from './supabase.js?v=47';
+import { APP_NAME, SITE_NAME } from './config.js?v=47';
+import { viewHandovers } from './handovers.js?v=47';
+import { viewMaintenance } from './maintenance.js?v=47';
+import { viewNotices, noticeCard, bindNoticeCards } from './notices.js?v=47';
+import { viewBriefing } from './briefing.js?v=47';
+import { viewInsights } from './insights.js?v=47';
+import { viewPlanned, plannedPanelHtml, bindJobCards } from './planned.js?v=47';
+import { initSearch, openSearch, shortcutLabel } from './search.js?v=47';
+import { viewHistory } from './history.js?v=47';
+import { getThemePref, setThemePref } from './theme.js?v=47';
+import { initOffline } from './offline.js?v=47';
+import { viewReport } from './report.js?v=47';
+import { viewKeys, keysPanelHtml } from './keys.js?v=47';
+import { viewActions } from './actions.js?v=47';
+import { setOutboxUser, flushOutbox, outbox } from './outbox.js?v=47';
+import { accountPushCard, adminPushCard } from './push.js?v=47';
+import { esc, toast, friendlyError, ukDate, ukTime, ukDateTime, ROLE_LABELS, AREA_LABELS, PRIORITY_LABELS, isManagerRole, isAdminRole } from './utils.js?v=47';
 
 const app = document.getElementById('app');
 const state = { me: null, pulse: null, pulseTimer: null };
@@ -130,6 +131,7 @@ function paintBadges() {
     b.classList.toggle('red', red);
   };
   set('handovers', p.unread_handover);
+  set('actions', p.my_actions);
   set('notices', p.unread_notices);
   set('maintenance', p.flagged, true);
   set('planned', p.pm_due);
@@ -165,6 +167,7 @@ const isManager = () => isManagerRole(state.me?.role);
 const routes = {
   '/': { title: 'Dashboard', view: viewDashboard },
   '/handovers': { title: 'Handovers', view: (el, rest) => viewHandovers(el, rest, state.me) },
+  '/actions': { title: 'Actions', view: (el, rest) => viewActions(el, rest, state.me) },
   '/maintenance': { title: 'Maintenance', view: (el, rest) => viewMaintenance(el, rest, state.me) },
   '/history': { title: 'History', view: (el, rest) => viewHistory(el, rest, state.me) },
   '/briefing': { title: 'Start my shift', view: (el, rest) => viewBriefing(el, rest, state.me) },
@@ -245,6 +248,7 @@ function shell(path) {
       <nav class="sidenav" id="sidenav">
         ${link('/', 'Dashboard')}
         ${link('/handovers', 'Handovers', 'handovers')}
+        ${link('/actions', 'Actions', 'actions')}
         ${link('/maintenance', 'Maintenance', 'maintenance')}
         ${link('/planned', 'Planned jobs', 'planned')}
         ${link('/keys', 'Keys', 'keys')}
@@ -562,7 +566,7 @@ async function viewDashboard(el) {
     <div class="pulse">
       ${stat('#/maintenance', flagged, flagged === 1 ? 'Flagged issue' : 'Flagged issues', 'hot')}
       ${stat('#/maintenance', d.open_issues, d.open_issues === 1 ? 'Open maintenance issue' : 'Open maintenance issues')}
-      ${stat('#/handovers/actions', d.my_actions, d.my_actions === 1 ? 'Action assigned to you' : 'Actions assigned to you', 'warm')}
+      ${stat('#/actions', d.my_actions, d.my_actions === 1 ? 'Action assigned to you' : 'Actions assigned to you', 'warm')}
       ${stat('#/history/maintenance', d.resolved_this_week, 'Fixed in the last 7 days')}
     </div>
     <div class="dash-cols" id="dashCols">
