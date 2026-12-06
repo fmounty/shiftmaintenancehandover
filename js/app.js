@@ -2,23 +2,23 @@
 // Step 1: username + password logins, roles, app layout, team admin and email recipients.
 // Handovers, maintenance and the dashboard are filled in by later steps.
 
-import { rpc, getToken, setToken, isConfigured, callFunction } from './supabase.js?v=40';
-import { APP_NAME, SITE_NAME } from './config.js?v=40';
-import { viewHandovers } from './handovers.js?v=40';
-import { viewMaintenance } from './maintenance.js?v=40';
-import { viewNotices, noticeCard, bindNoticeCards } from './notices.js?v=40';
-import { viewBriefing } from './briefing.js?v=40';
-import { viewInsights } from './insights.js?v=40';
-import { viewPlanned, plannedPanelHtml, bindJobCards } from './planned.js?v=40';
-import { initSearch, openSearch, shortcutLabel } from './search.js?v=40';
-import { viewHistory } from './history.js?v=40';
-import { getThemePref, setThemePref } from './theme.js?v=40';
-import { initOffline } from './offline.js?v=40';
-import { viewReport } from './report.js?v=40';
-import { viewKeys, keysPanelHtml } from './keys.js?v=40';
-import { setOutboxUser, flushOutbox, outbox } from './outbox.js?v=40';
-import { accountPushCard, adminPushCard } from './push.js?v=40';
-import { esc, toast, friendlyError, ukDate, ukTime, ukDateTime, ROLE_LABELS, AREA_LABELS, PRIORITY_LABELS, isManagerRole, isAdminRole } from './utils.js?v=40';
+import { rpc, getToken, setToken, isConfigured, callFunction } from './supabase.js?v=41';
+import { APP_NAME, SITE_NAME } from './config.js?v=41';
+import { viewHandovers } from './handovers.js?v=41';
+import { viewMaintenance } from './maintenance.js?v=41';
+import { viewNotices, noticeCard, bindNoticeCards } from './notices.js?v=41';
+import { viewBriefing } from './briefing.js?v=41';
+import { viewInsights } from './insights.js?v=41';
+import { viewPlanned, plannedPanelHtml, bindJobCards } from './planned.js?v=41';
+import { initSearch, openSearch, shortcutLabel } from './search.js?v=41';
+import { viewHistory } from './history.js?v=41';
+import { getThemePref, setThemePref } from './theme.js?v=41';
+import { initOffline } from './offline.js?v=41';
+import { viewReport } from './report.js?v=41';
+import { viewKeys, keysPanelHtml } from './keys.js?v=41';
+import { setOutboxUser, flushOutbox, outbox } from './outbox.js?v=41';
+import { accountPushCard, adminPushCard } from './push.js?v=41';
+import { esc, toast, friendlyError, ukDate, ukTime, ukDateTime, ROLE_LABELS, AREA_LABELS, PRIORITY_LABELS, isManagerRole, isAdminRole } from './utils.js?v=41';
 
 const app = document.getElementById('app');
 const state = { me: null, pulse: null, pulseTimer: null };
@@ -659,9 +659,9 @@ async function viewTeam(el) {
     <div class="card">
       <h2>Add a team member</h2>
       <form id="addForm" class="grid">
-        <div><label for="nName">Name</label><input id="nName" required></div>
+        <div><label for="nName">Name</label><input id="nName" required placeholder="e.g. John S"></div>
         <div><label for="nUser">Username</label>
-          <input id="nUser" required autocapitalize="none" spellcheck="false" placeholder="e.g. jsmith"
+          <input id="nUser" required autocapitalize="none" spellcheck="false" placeholder="e.g. johns"
                  pattern="[a-zA-Z0-9._\\-]{2,30}" title="2–30 letters, numbers, dots, dashes or underscores"></div>
         <div><label for="nRole">Role</label><select id="nRole">
           ${Object.entries(ROLE_LABELS).map(([v, l]) => `<option value="${v}">${l}</option>`).join('')}</select></div>
