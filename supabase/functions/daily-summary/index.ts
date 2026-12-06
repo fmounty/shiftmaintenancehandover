@@ -29,6 +29,16 @@ const longDate = (d: string) =>
   new Date(`${String(d).slice(0, 10)}T12:00:00Z`).toLocaleDateString("en-GB", { weekday: "long", day: "numeric", month: "long", year: "numeric", timeZone: "Europe/London" });
 const plural = (n: number, one: string, many = one + "s") => `${n} ${n === 1 ? one : many}`;
 
+// Plain-text copy of the HTML. Emails with only HTML are more likely to be sent to junk.
+const toText = (html: string) => html
+  .replace(/<a [^>]*href="([^"]+)"[^>]*>(.*?)<\/a>/gi, "$2: $1")
+  .replace(/<\/td>\s*<td[^>]*>/gi, ": ")
+  .replace(/<br\s*\/?>|<\/(p|div|tr|h\d|li)>/gi, "\n")
+  .replace(/<li[^>]*>/gi, "- ")
+  .replace(/<[^>]+>/g, "")
+  .replace(/&nbsp;/g, " ").replace(/&amp;/g, "&").replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&quot;/g, '"').replace(/&#39;/g, "'")
+  .replace(/[ \t]+/g, " ").replace(/ *\n */g, "\n").replace(/\n{3,}/g, "\n\n").trim();
+
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: cors });
   try {
@@ -106,11 +116,11 @@ Deno.serve(async (req) => {
       </div>`).join("") : none("No handovers were written in the last 24 hours.");
 
     const issueLine = (i: any, extra = "") =>
-      `${i.flagged ? '<b style="color:#e5484d">⚑</b> ' : ""}${a(`/maintenance/${i.id}`, esc(i.title))} <span style="color:#55707f">(${AREA[i.area] ?? i.area}${i.priority ? `, ${PRI[i.priority]}` : ""}${extra})</span>`;
+      `${i.flagged ? '<b style="color:#e5484d">Flagged:</b> ' : ""}${a(`/maintenance/${i.id}`, esc(i.title))} <span style="color:#55707f">(${AREA[i.area] ?? i.area}${i.priority ? `, ${PRI[i.priority]}` : ""}${extra})</span>`;
 
     const attention = d.attention.length
       ? list(d.attention.map((i: any) => issueLine(i, i.days_open ? `, open ${plural(i.days_open, "day")}` : ", reported today")))
-      : none("Nothing flagged, urgent or high priority. ✓");
+      : none("Nothing flagged, urgent or high priority.");
 
     const reported = d.reported.length ? list(d.reported.map((i: any) => issueLine(i, `, by ${esc(i.by)}`))) : none("No new issues reported.");
     const resolved = d.resolved.length
@@ -160,7 +170,7 @@ Deno.serve(async (req) => {
     const res = await fetch("https://api.resend.com/emails", {
       method: "POST",
       headers: { Authorization: `Bearer ${Deno.env.get("RESEND_API_KEY")}`, "Content-Type": "application/json" },
-      body: JSON.stringify({ from: Deno.env.get("EMAIL_FROM"), to: recipients, subject, html }),
+      body: JSON.stringify({ from: Deno.env.get("EMAIL_FROM"), to: recipients, subject, html, text: toText(html) }),
     });
     const detail = await res.text();
     await log(res.ok, detail);

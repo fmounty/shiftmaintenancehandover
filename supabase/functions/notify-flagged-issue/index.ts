@@ -35,6 +35,16 @@ const ukDateTime = (iso: string) =>
 const json = (body: unknown, status = 200) =>
   new Response(JSON.stringify(body), { status, headers: { ...cors, "Content-Type": "application/json" } });
 
+// Plain-text copy of the HTML. Emails with only HTML are more likely to be sent to junk.
+const toText = (html: string) => html
+  .replace(/<a [^>]*href="([^"]+)"[^>]*>(.*?)<\/a>/gi, "$2: $1")
+  .replace(/<\/td>\s*<td[^>]*>/gi, ": ")
+  .replace(/<br\s*\/?>|<\/(p|div|tr|h\d|li)>/gi, "\n")
+  .replace(/<li[^>]*>/gi, "- ")
+  .replace(/<[^>]+>/g, "")
+  .replace(/&nbsp;/g, " ").replace(/&amp;/g, "&").replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&quot;/g, '"').replace(/&#39;/g, "'")
+  .replace(/[ \t]+/g, " ").replace(/ *\n */g, "\n").replace(/\n{3,}/g, "\n\n").trim();
+
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: cors });
 
@@ -82,9 +92,10 @@ Deno.serve(async (req) => {
     const link = appUrl ? `${appUrl.replace(/\/$/, "")}/#/maintenance/${issue.id}` : "";
     const area = AREA[issue.area] ?? issue.area;
     const flagged = Boolean(issue.flagged);
-    const subject = flagged
-      ? `⚑ Flagged: ${issue.title} (${area}, ${String(issue.priority).toUpperCase()})`
-      : `New maintenance issue: ${issue.title} (${area}, ${String(issue.priority).toUpperCase()})`;
+    const pri = String(issue.priority ?? "");
+    const priLabel = pri.charAt(0).toUpperCase() + pri.slice(1);
+    // Plain subject: no symbols or capitals, which junk filters dislike.
+    const subject = `${flagged ? "Flagged maintenance issue" : "New maintenance issue"}: ${issue.title} (${area}, ${priLabel})`;
 
     const row = (label: string, value: string) =>
       `<tr><td style="padding:6px 14px 6px 0;color:#55707f;vertical-align:top;white-space:nowrap"><strong>${label}</strong></td><td style="padding:6px 0">${value}</td></tr>`;
@@ -103,7 +114,7 @@ Deno.serve(async (req) => {
             ${row("Issue", `<strong>${esc(issue.title)}</strong>`)}
             ${row("Area", esc(area))}
             ${issue.location ? row("Location", esc(issue.location)) : ""}
-            ${row("Priority", esc(String(issue.priority).toUpperCase()))}
+            ${row("Priority", esc(priLabel))}
             ${issue.flag_reason ? row("Why flagged", esc(issue.flag_reason)) : ""}
             ${issue.description ? row("Details", esc(issue.description).replace(/\n/g, "<br>")) : ""}
             ${row("Reported by", esc(issue.reporter_name ?? ""))}
@@ -117,7 +128,7 @@ Deno.serve(async (req) => {
       method: "POST",
       headers: { Authorization: `Bearer ${Deno.env.get("RESEND_API_KEY")}`, "Content-Type": "application/json" },
       body: JSON.stringify({
-        from: Deno.env.get("EMAIL_FROM"), to: recipients, subject, html,
+        from: Deno.env.get("EMAIL_FROM"), to: recipients, subject, html, text: toText(html),
         attachments: photos.map((ph, n) => ({
           filename: `photo-${n + 1}.${ph.mime === "image/png" ? "png" : ph.mime === "image/webp" ? "webp" : "jpg"}`,
           content: ph.data,
