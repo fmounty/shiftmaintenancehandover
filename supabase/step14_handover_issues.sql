@@ -38,3 +38,9 @@ grant execute on function public.app_issue_save_ref(text, uuid, timestamptz, pub
 
 -- app_handover_get also returns 'issues': the issues reported in that handover
 -- (id, title, area, location, priority, status, flagged).
+
+-- Every new issue is emailed (06/12/2026): app_flag_email_payload no longer raises 'not_flagged'.
+-- The notify-flagged-issue edge function (v12) sends a "New maintenance issue" email for unflagged
+-- issues and the red "Flagged" email for flagged ones. The app calls it after every new issue
+-- (Report an issue, handover issues, and queued issues in the outbox), and again when an
+-- existing issue is flagged later.

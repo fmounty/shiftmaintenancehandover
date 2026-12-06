@@ -2,23 +2,23 @@
 // Step 1: username + password logins, roles, app layout, team admin and email recipients.
 // Handovers, maintenance and the dashboard are filled in by later steps.
 
-import { rpc, getToken, setToken, isConfigured, callFunction } from './supabase.js?v=34';
-import { APP_NAME, SITE_NAME } from './config.js?v=34';
-import { viewHandovers } from './handovers.js?v=34';
-import { viewMaintenance } from './maintenance.js?v=34';
-import { viewNotices, noticeCard, bindNoticeCards } from './notices.js?v=34';
-import { viewBriefing } from './briefing.js?v=34';
-import { viewInsights } from './insights.js?v=34';
-import { viewPlanned, plannedPanelHtml, bindJobCards } from './planned.js?v=34';
-import { initSearch, openSearch, shortcutLabel } from './search.js?v=34';
-import { viewHistory } from './history.js?v=34';
-import { getThemePref, setThemePref } from './theme.js?v=34';
-import { initOffline } from './offline.js?v=34';
-import { viewReport } from './report.js?v=34';
-import { viewKeys, keysPanelHtml } from './keys.js?v=34';
-import { setOutboxUser, flushOutbox, outbox } from './outbox.js?v=34';
-import { accountPushCard, adminPushCard } from './push.js?v=34';
-import { esc, toast, friendlyError, ukDate, ukTime, ukDateTime, ROLE_LABELS, AREA_LABELS, PRIORITY_LABELS, isManagerRole, isAdminRole } from './utils.js?v=34';
+import { rpc, getToken, setToken, isConfigured, callFunction } from './supabase.js?v=35';
+import { APP_NAME, SITE_NAME } from './config.js?v=35';
+import { viewHandovers } from './handovers.js?v=35';
+import { viewMaintenance } from './maintenance.js?v=35';
+import { viewNotices, noticeCard, bindNoticeCards } from './notices.js?v=35';
+import { viewBriefing } from './briefing.js?v=35';
+import { viewInsights } from './insights.js?v=35';
+import { viewPlanned, plannedPanelHtml, bindJobCards } from './planned.js?v=35';
+import { initSearch, openSearch, shortcutLabel } from './search.js?v=35';
+import { viewHistory } from './history.js?v=35';
+import { getThemePref, setThemePref } from './theme.js?v=35';
+import { initOffline } from './offline.js?v=35';
+import { viewReport } from './report.js?v=35';
+import { viewKeys, keysPanelHtml } from './keys.js?v=35';
+import { setOutboxUser, flushOutbox, outbox } from './outbox.js?v=35';
+import { accountPushCard, adminPushCard } from './push.js?v=35';
+import { esc, toast, friendlyError, ukDate, ukTime, ukDateTime, ROLE_LABELS, AREA_LABELS, PRIORITY_LABELS, isManagerRole, isAdminRole } from './utils.js?v=35';
 
 const app = document.getElementById('app');
 const state = { me: null, pulse: null, pulseTimer: null };
@@ -751,8 +751,8 @@ async function viewTeam(el) {
 async function viewRecipients(el) {
   el.innerHTML = `
     <h1>Email and phone alerts</h1>
-    <p class="muted">When a maintenance issue is flagged, an email goes to everyone with alerts switched on in this list
-      (for example you, the maintenance operative and the assistant general manager).
+    <p class="muted">Every new maintenance issue is emailed to everyone with issue emails switched on in this list
+      (for example you, the maintenance operative and the assistant general manager). Flagged issues get an urgent email.
       People with Daily summary on also get a round-up of the last 24 hours at 07:00 every morning.</p>
     <div class="card">
       <h2>Add a recipient</h2>
@@ -785,11 +785,11 @@ async function viewRecipients(el) {
   const box = el.querySelector('#list');
   let data;
   try { data = await rpc('app_recipients_list'); } catch (err) { box.innerHTML = `<div class="alert error">${esc(friendlyError(err))}</div>`; return; }
-  if (!data.length) { box.innerHTML = '<p class="muted">No one yet. Add at least one person so flagged issues get emailed.</p>'; return; }
+  if (!data.length) { box.innerHTML = '<p class="muted">No one yet. Add at least one person so new issues get emailed.</p>'; return; }
 
   box.innerHTML = `
     <table class="list">
-      <thead><tr><th>Name</th><th>Job title</th><th>Email</th><th>Flag alerts</th><th>Daily summary</th><th></th></tr></thead>
+      <thead><tr><th>Name</th><th>Job title</th><th>Email</th><th>Issue emails</th><th>Daily summary</th><th></th></tr></thead>
       <tbody>${data.map((r) => `
         <tr data-id="${r.id}">
           <td>${esc(r.name)}</td><td>${esc(r.job_title)}</td><td>${esc(r.email)}</td>

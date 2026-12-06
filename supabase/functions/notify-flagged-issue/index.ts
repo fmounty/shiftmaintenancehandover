@@ -1,6 +1,7 @@
 // Supabase Edge Function: notify-flagged-issue
-// Called by the app when someone flags a maintenance issue.
-// Emails everyone on the Alerts list using Resend.
+// Called by the app when a maintenance issue is reported, and again if it's flagged later.
+// Emails everyone on the Alerts list using Resend. Flagged issues get the red "Flagged" email;
+// others get a plainer "New maintenance issue" email.
 //
 // Secrets it needs (Supabase → Edge Functions → Secrets):
 //   RESEND_API_KEY – from resend.com
@@ -58,7 +59,6 @@ Deno.serve(async (req) => {
     if (!p.ok) {
       const msg = String(p.body?.message ?? "");
       if (msg.includes("not_signed_in")) return json({ error: "Not signed in" }, 401);
-      if (msg.includes("not_flagged")) return json({ error: "Issue is not flagged" }, 400);
       if (msg.includes("not_found")) return json({ error: "Issue not found" }, 404);
       return json({ error: "Could not load the issue", detail: msg }, 500);
     }
@@ -81,7 +81,10 @@ Deno.serve(async (req) => {
     const appUrl = Deno.env.get("APP_URL") ?? "";
     const link = appUrl ? `${appUrl.replace(/\/$/, "")}/#/maintenance/${issue.id}` : "";
     const area = AREA[issue.area] ?? issue.area;
-    const subject = `⚑ Flagged: ${issue.title} (${area}, ${String(issue.priority).toUpperCase()})`;
+    const flagged = Boolean(issue.flagged);
+    const subject = flagged
+      ? `⚑ Flagged: ${issue.title} (${area}, ${String(issue.priority).toUpperCase()})`
+      : `New maintenance issue: ${issue.title} (${area}, ${String(issue.priority).toUpperCase()})`;
 
     const row = (label: string, value: string) =>
       `<tr><td style="padding:6px 14px 6px 0;color:#55707f;vertical-align:top;white-space:nowrap"><strong>${label}</strong></td><td style="padding:6px 0">${value}</td></tr>`;
@@ -90,10 +93,12 @@ Deno.serve(async (req) => {
       <div style="font-family:Arial,Helvetica,sans-serif;font-size:15px;color:#13232e;max-width:600px">
         <div style="background:#0e2a3b;color:#fff;padding:16px 20px;border-radius:10px 10px 0 0">
           <div style="font-size:13px;color:#5cc8d7;font-weight:bold">Management Hub, Newbury</div>
-          <div style="font-size:20px;font-weight:bold;margin-top:4px">Maintenance issue flagged</div>
+          <div style="font-size:20px;font-weight:bold;margin-top:4px">${flagged ? "Maintenance issue flagged" : "New maintenance issue"}</div>
         </div>
-        <div style="border:1px solid #d7e3e8;border-top:5px solid #e5484d;padding:18px 20px;border-radius:0 0 10px 10px">
-          <p style="margin:0 0 14px;color:#55707f">Flagged by ${esc(issue.flagger_name || caller_name || "a member of staff")} on ${ukDateTime(issue.flagged_at ?? new Date().toISOString())}</p>
+        <div style="border:1px solid #d7e3e8;border-top:5px solid ${flagged ? "#e5484d" : "#5cc8d7"};padding:18px 20px;border-radius:0 0 10px 10px">
+          <p style="margin:0 0 14px;color:#55707f">${flagged
+            ? `Flagged by ${esc(issue.flagger_name || caller_name || "a member of staff")} on ${ukDateTime(issue.flagged_at ?? new Date().toISOString())}`
+            : `Reported by ${esc(issue.reporter_name || caller_name || "a member of staff")} on ${ukDateTime(issue.created_at ?? new Date().toISOString())}`}</p>
           <table style="border-collapse:collapse">
             ${row("Issue", `<strong>${esc(issue.title)}</strong>`)}
             ${row("Area", esc(area))}

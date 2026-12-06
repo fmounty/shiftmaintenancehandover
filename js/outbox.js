@@ -4,8 +4,8 @@
 // Every entry carries a reference made here, so the database stores it once
 // even if a send is repeated after the signal drops halfway.
 
-import { rpc, notifyFlaggedIssue } from './supabase.js?v=34';
-import { toast } from './utils.js?v=34';
+import { rpc, notifyFlaggedIssue } from './supabase.js?v=35';
+import { toast } from './utils.js?v=35';
 
 const DB = 'mh-outbox';
 const STORE = 'items';
@@ -137,7 +137,7 @@ async function send(item) {
     item.photos.shift();
     await put(item);
   }
-  if (item.flagged && !item.emailed) {
+  if (!item.emailed) { // every new issue is emailed to the Alerts list
     const res = await notifyFlaggedIssue(item.issueId);
     if (!res.ok && !navigator.onLine) throw new Error('offline_write');
     item.emailed = true;

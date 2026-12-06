@@ -1,9 +1,9 @@
 // Step 2 – shift handovers: list, write/edit, read and acknowledge, open actions.
 
-import { rpc, notifyFlaggedIssue } from './supabase.js?v=34';
-import { queueHandover, queueIssue, isOfflineError, newRef } from './outbox.js?v=34';
-import { photoPicker } from './photos.js?v=34';
-import { esc, toast, friendlyError, ukDate, ukTime, ukDateTime, PRIORITY_LABELS, priorityBadge, isManagerRole, sensitiveNotice, AREA_LABELS, STATUS_LABELS, SENSITIVE_NOTE_SHORT } from './utils.js?v=34';
+import { rpc, notifyFlaggedIssue } from './supabase.js?v=35';
+import { queueHandover, queueIssue, isOfflineError, newRef } from './outbox.js?v=35';
+import { photoPicker } from './photos.js?v=35';
+import { esc, toast, friendlyError, ukDate, ukTime, ukDateTime, PRIORITY_LABELS, priorityBadge, isManagerRole, sensitiveNotice, AREA_LABELS, STATUS_LABELS, SENSITIVE_NOTE_SHORT } from './utils.js?v=35';
 
 const NEED_TO_KNOW = [
   ['member_incidents', 'Member incidents', 'A brief note only, e.g. "Slip on poolside, no injury, incident form done". No names or personal details.'],
@@ -350,7 +350,7 @@ async function formView(el, me, id) {
         <div class="panel-head"><h2>Maintenance issues</h2><span class="muted">Anything broken or not working</span></div>
         <div class="panel-body">
           ${id ? `<p class="muted" style="margin:0">To report a new fault, use <a href="#/maintenance/new">Report an issue</a>.</p>` : `
-          <p class="muted" style="margin-top:0">Each one goes on the Maintenance log when you save. Tick Flag for anything that needs the maintenance team straight away: they'll be emailed.</p>
+          <p class="muted" style="margin-top:0">When you save, each one goes on the Maintenance log and is emailed to the maintenance team. Tick Flag for anything that needs attention straight away.</p>
           <div id="newIssues"></div>
           <button class="btn secondary small" type="button" id="addIssue">Add a maintenance issue</button>`}
         </div>
@@ -416,7 +416,7 @@ async function formView(el, me, id) {
       <div class="two ho-issue-opts">
         <div><label for="iPri${n}">How urgent?</label>${prioritySelect(`iPri${n}`, v.priority || 'medium').replace(`class="iPri${n}"`, 'class="i-pri"')}</div>
         <div class="ho-issue-flag">
-          <label class="check"><input type="checkbox" class="i-flag" ${v.flag ? 'checked' : ''}><span><b>Flag it</b>: email the maintenance team now</span></label>
+          <label class="check"><input type="checkbox" class="i-flag" ${v.flag ? 'checked' : ''}><span><b>Flag it</b>: needs attention now</span></label>
         </div>
       </div>
       <div class="i-flag-why" ${v.flag ? '' : 'hidden'}>
@@ -556,12 +556,10 @@ async function formView(el, me, id) {
             }
           }
           result.reported++;
-          if (i.flag) {
-            result.flagged++;
-            const res = await notifyFlaggedIssue(issueId);
-            if (res.ok) result.emailed++;
-            else result.problems.push(`The flag email for "${i.title}" didn't send: ${res.reason}`);
-          }
+          if (i.flag) result.flagged++;
+          const res = await notifyFlaggedIssue(issueId);
+          if (res.ok) result.emailed++;
+          else result.problems.push(`The email for "${i.title}" didn't send: ${res.reason}`);
         } catch (err) {
           if (!isOfflineError(err)) { result.problems.push(`"${i.title}" wasn't reported: ${friendlyError(err)}`); continue; }
           await queueIssueLater(i, issueId, err.remaining ?? null);
@@ -586,8 +584,8 @@ async function formView(el, me, id) {
       let msg = 'Handover saved. The next person will see it when they sign in.';
       if (r) {
         const bits = [];
-        if (r.reported) bits.push(`${plural(r.reported, 'maintenance issue', 'maintenance issues')} reported`);
-        if (r.emailed) bits.push(`${r.emailed} flagged and emailed`);
+        if (r.reported) bits.push(`${plural(r.reported, 'maintenance issue', 'maintenance issues')} reported${r.emailed === r.reported ? ' and emailed' : ''}`);
+        if (r.flagged) bits.push(`${r.flagged} flagged`);
         if (r.waiting) bits.push(`${r.waiting} waiting for signal`);
         if (bits.length) msg = `Handover saved, ${bits.join(', ')}.`;
       }

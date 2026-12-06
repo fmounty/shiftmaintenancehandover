@@ -1,9 +1,9 @@
 // Step 3 – maintenance log: report, track Open → In Progress → Resolved, comment, flag (emails managers).
 
-import { rpc, notifyFlaggedIssue } from './supabase.js?v=34';
-import { queueIssue, isOfflineError, newRef } from './outbox.js?v=34';
-import { photoPicker, uploadPhoto, preparePhoto, openViewer, thumbsHtml, MAX_PHOTOS } from './photos.js?v=34';
-import { esc, toast, friendlyError, ukDate, ukDateTime, AREA_LABELS, PRIORITY_LABELS, STATUS_LABELS, priorityBadge, SENSITIVE_NOTE_SHORT } from './utils.js?v=34';
+import { rpc, notifyFlaggedIssue } from './supabase.js?v=35';
+import { queueIssue, isOfflineError, newRef } from './outbox.js?v=35';
+import { photoPicker, uploadPhoto, preparePhoto, openViewer, thumbsHtml, MAX_PHOTOS } from './photos.js?v=35';
+import { esc, toast, friendlyError, ukDate, ukDateTime, AREA_LABELS, PRIORITY_LABELS, STATUS_LABELS, priorityBadge, SENSITIVE_NOTE_SHORT } from './utils.js?v=35';
 
 const FILTERS = [['open', 'Open'], ['flagged', 'Flagged'], ['resolved', 'Resolved'], ['all', 'All']];
 const STEPS = ['open', 'in_progress', 'resolved'];
@@ -22,10 +22,13 @@ function statusPill(s) {
 }
 
 // Flag, then send the email, and tell the person exactly what happened.
-async function flagAndEmail(id) {
+// Every new issue is emailed to the Alerts list. Flagged ones get the red "Flagged" email.
+async function emailIssue(id, { flagged = false, isNew = false } = {}) {
   const res = await notifyFlaggedIssue(id);
-  if (res.ok) toast(`Flagged. Email sent to ${res.sentTo.length} ${res.sentTo.length === 1 ? 'person' : 'people'}.`);
-  else toast(`Flagged, but the email didn't send: ${res.reason}`, 'error');
+  const lead = flagged ? 'Flagged' : isNew ? 'Issue reported' : 'Email sent';
+  const people = (n) => `${n} ${n === 1 ? 'person' : 'people'}`;
+  if (res.ok) toast(lead === 'Email sent' ? `Email sent to ${people(res.sentTo.length)}.` : `${lead}. Email sent to ${people(res.sentTo.length)}.`);
+  else toast(`${lead}, but the email didn't send: ${res.reason}`, 'error');
 }
 
 export function viewMaintenance(el, rest, me) {
@@ -161,10 +164,10 @@ async function detailView(el, me, id) {
           <div class="panel">
             <div class="panel-head"><h2>Flag this issue</h2></div>
             <div class="panel-body">
-              <p class="muted" style="margin-top:0">Flagging emails the managers on the alert list straight away. Use it for anything that affects safety, closes an area or needs fixing today.</p>
+              <p class="muted" style="margin-top:0">Flagging sends an urgent email and phone alerts to the maintenance team. Use it for anything that affects safety, closes an area or needs fixing today.</p>
               <form id="flagForm" class="row">
                 <input id="flagReason" placeholder="Why it needs attention" style="flex:1;min-width:14rem">
-                <button class="btn danger" type="submit">Flag and email managers</button>
+                <button class="btn danger" type="submit">Flag as urgent</button>
               </form>
             </div>
           </div>` : ''}
@@ -231,7 +234,7 @@ async function detailView(el, me, id) {
     e.target.querySelector('button').disabled = true;
     try {
       await rpc('app_issue_flag', { p_id: i.id, p_flag: true, p_reason: el.querySelector('#flagReason').value });
-      await flagAndEmail(i.id);
+      await emailIssue(i.id, { flagged: true });
       reload();
     } catch (err) { e.target.querySelector('button').disabled = false; toast(friendlyError(err), 'error'); }
   });
@@ -243,7 +246,7 @@ async function detailView(el, me, id) {
 
   el.querySelector('#resendBtn')?.addEventListener('click', async (e) => {
     e.target.disabled = true;
-    await flagAndEmail(i.id);
+    await emailIssue(i.id);
     reload();
   });
 
@@ -320,8 +323,8 @@ async function formView(el, me, id) {
           <div class="panel-body" id="picker"></div>
         </div>
         <div class="panel flag-panel"><div class="panel-body">
-          <label class="check"><input type="checkbox" id="flag"> <span><b>Flag this and email managers now</b><br>
-            <span class="muted">For anything that affects safety, closes an area or needs fixing today.</span></span></label>
+          <label class="check"><input type="checkbox" id="flag"> <span><b>Flag this as needing attention now</b><br>
+            <span class="muted">Every new issue is emailed to the maintenance team. Flag anything that affects safety, closes an area or needs fixing today: it's marked urgent and sends phone alerts.</span></span></label>
           <div id="flagReasonWrap" hidden>
             <label for="flagReason">Why it needs attention</label>
             <input id="flagReason" placeholder="e.g. Member trip hazard, area closed">
@@ -360,7 +363,7 @@ async function formView(el, me, id) {
       await queueIssue({ ref, params, photos: remaining, flagged, issueId });
       toast(issueId
         ? "The report is in, but there's no signal for the photos. They'll upload by themselves when you're back on signal."
-        : `No signal, so your report is saved on this device. It'll send by itself${flagged ? ' and email the flag alert' : ''} when you're back on signal.`);
+        : `No signal, so your report is saved on this device. It'll send by itself, and email the maintenance team, when you're back on signal.`);
       location.hash = issueId ? `#/maintenance/${issueId}` : '#/maintenance';
     };
     let newId = null;
@@ -379,8 +382,8 @@ async function formView(el, me, id) {
           toast(`A photo didn't upload: ${friendlyError(err)}`, 'error');
         }
       }
-      if (flagged) await flagAndEmail(newId);
-      else toast(id ? 'Changes saved.' : 'Issue reported.');
+      if (!id) await emailIssue(newId, { flagged, isNew: true });
+      else toast('Changes saved.');
       location.hash = `#/maintenance/${newId}`;
     } catch (err) {
       if (!id && isOfflineError(err)) {
