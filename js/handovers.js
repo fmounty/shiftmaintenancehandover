@@ -1,9 +1,9 @@
 // Step 2 – shift handovers: list, write/edit, read and acknowledge, open actions.
 
-import { rpc, notifyFlaggedIssue } from './supabase.js?v=36';
-import { queueHandover, queueIssue, isOfflineError, newRef } from './outbox.js?v=36';
-import { photoPicker } from './photos.js?v=36';
-import { esc, toast, friendlyError, ukDate, ukTime, ukDateTime, PRIORITY_LABELS, priorityBadge, isManagerRole, sensitiveNotice, AREA_LABELS, STATUS_LABELS, SENSITIVE_NOTE_SHORT } from './utils.js?v=36';
+import { rpc, notifyFlaggedIssue } from './supabase.js?v=37';
+import { queueHandover, queueIssue, isOfflineError, newRef } from './outbox.js?v=37';
+import { detectIssues } from './detect.js?v=37';
+import { esc, toast, friendlyError, ukDate, ukTime, ukDateTime, PRIORITY_LABELS, priorityBadge, isManagerRole, sensitiveNotice, AREA_LABELS, STATUS_LABELS, SENSITIVE_NOTE_SHORT } from './utils.js?v=37';
 
 // The handover's sections, in the order they appear. 'maintenance_notes' sits with the
 // maintenance issue cards; 'member_experience_notes' sits with the % score.
@@ -14,7 +14,7 @@ const SECTIONS = [
   ['cleaning_standards', 'Cleaning & Club Standards', 'Areas not up to standard, cleaning missed or done, presentation'],
   ['pools_spa', 'Pools & Spa', 'Readings, closures, temperatures, anything unusual'],
   ['gym_groupex', 'Gym & GroupEx', 'Classes cancelled or covered, busy times, equipment out of use'],
-  ['maintenance_notes', 'Maintenance', 'Anything maintenance-related the next shift should know. Report faults below so they go on the Maintenance log.'],
+  ['maintenance_notes', 'Maintenance', 'One fault per line, e.g. "Treadmill 4 belt slipping" or "Shower 3 in the ladies changing running cold"'],
   ['deliveries', 'Deliveries', "What arrived, what's still expected, and where it's been put"],
   ['member_experience_notes', 'Member Experience', 'Feedback, compliments, complaints (no names)'],
   ['energy_utilities', 'Energy & Utilities', 'Meter readings, lights or heating left on, anything wasting energy'],
@@ -372,13 +372,10 @@ async function formView(el, me, id) {
       <div class="panel ho-sec">
         <div class="panel-head"><h2>${SECTION.maintenance_notes.label}</h2></div>
         <div class="panel-body">
-          <label for="maintenance_notes">Notes for the handover</label>
-          <textarea id="maintenance_notes" rows="2" placeholder="${esc(SECTION.maintenance_notes.hint)}">${val('maintenance_notes')}</textarea>
-          <h3 class="ho-sub">Report maintenance issues</h3>
-          ${id ? `<p class="muted" style="margin:0">To report a new fault, use <a href="#/maintenance/new">Report an issue</a>.</p>` : `
-          <p class="muted" style="margin-top:0">When you save, each one goes on the Maintenance log and is emailed to the maintenance team. Tick Flag for anything that needs attention straight away.</p>
-          <div id="newIssues"></div>
-          <button class="btn secondary small" type="button" id="addIssue">Add a maintenance issue</button>`}
+          <label for="maintenance_notes" class="sr-only">${SECTION.maintenance_notes.label}</label>
+          <textarea id="maintenance_notes" rows="3" placeholder="${esc(SECTION.maintenance_notes.hint)}">${val('maintenance_notes')}</textarea>
+          ${id ? `<p class="muted" style="margin:.5rem 0 0">Faults picked out when this handover was first saved are already on the Maintenance log. To report a new fault, use <a href="#/maintenance/new">Report an issue</a>.</p>`
+            : '<div id="detected" class="detected" aria-live="polite"></div>'}
         </div>
       </div>
 
@@ -432,63 +429,59 @@ async function formView(el, me, id) {
   if (!id && !rows.children.length) addRow();
   el.querySelector('#addRow').onclick = () => addRow().querySelector('.desc').focus();
 
-  // Maintenance issues written as part of the handover.
-  const issueBox = el.querySelector('#newIssues');
-  const issueRows = []; // { el, picker, ref }
-  let issueSeq = 0;
-  const renumber = () => issueRows.forEach((r, n) => { r.el.querySelector('.ho-issue-n').textContent = `Issue ${n + 1}`; });
-  const addIssue = (v = {}) => {
-    const n = ++issueSeq;
-    const div = document.createElement('div');
-    div.className = 'ho-issue';
-    div.innerHTML = `
-      <div class="ho-issue-head"><b class="ho-issue-n"></b><button type="button" class="btn small secondary i-remove">Remove</button></div>
-      <div class="two">
-        <div><label for="iArea${n}">Area</label>
-          <select id="iArea${n}" class="i-area"><option value="">Choose an area</option>${Object.entries(AREA_LABELS).map(([k, l]) =>
-            `<option value="${k}" ${v.area === k ? 'selected' : ''}>${l}</option>`).join('')}</select></div>
-        <div><label for="iLoc${n}">Exact spot <span class="muted">(optional)</span></label>
-          <input id="iLoc${n}" class="i-loc" maxlength="200" value="${esc(v.location || '')}" placeholder="e.g. Treadmill 4"></div>
-      </div>
-      <label for="iTitle${n}">What's wrong?</label>
-      <input id="iTitle${n}" class="i-title" maxlength="200" value="${esc(v.title || '')}" placeholder="e.g. Belt slipping when running fast">
-      <label for="iDesc${n}">More detail <span class="muted">(optional)</span></label>
-      <p class="field-hint">${esc(SENSITIVE_NOTE_SHORT)}</p>
-      <textarea id="iDesc${n}" class="i-desc" rows="2" placeholder="When it started, whether it's taped off or out of use">${esc(v.description || '')}</textarea>
-      <div class="two ho-issue-opts">
-        <div><label for="iPri${n}">How urgent?</label>${prioritySelect(`iPri${n}`, v.priority || 'medium').replace(`class="iPri${n}"`, 'class="i-pri"')}</div>
-        <div class="ho-issue-flag">
-          <label class="check"><input type="checkbox" class="i-flag" ${v.flag ? 'checked' : ''}><span><b>Flag it</b>: needs attention now</span></label>
-        </div>
-      </div>
-      <div class="i-flag-why" ${v.flag ? '' : 'hidden'}>
-        <label for="iWhy${n}">Why does it need attention now? <span class="muted">(optional)</span></label>
-        <input id="iWhy${n}" class="i-why" maxlength="300" value="${esc(v.flag_reason || '')}" placeholder="e.g. Pool may need to close">
-      </div>
-      <div class="i-photos"></div>`;
-    issueBox.appendChild(div);
-    const row = { el: div, picker: photoPicker(div.querySelector('.i-photos')), ref: newRef() };
-    issueRows.push(row);
-    const flag = div.querySelector('.i-flag');
-    flag.onchange = () => { div.querySelector('.i-flag-why').hidden = !flag.checked; div.classList.toggle('is-flagged', flag.checked); };
-    div.classList.toggle('is-flagged', flag.checked);
-    div.querySelector('.i-remove').onclick = () => {
-      issueRows.splice(issueRows.indexOf(row), 1); div.remove(); renumber(); saveDraft();
-    };
-    renumber();
-    return div;
-  };
-  if (issueBox) {
-    (draft?.issues || []).forEach(addIssue);
-    el.querySelector('#addIssue').onclick = () => addIssue().querySelector('.i-area').focus();
+  // Maintenance faults picked out of the Maintenance box as it's typed. Each one can be
+  // unticked or corrected; ticked ones are logged and emailed when the handover is saved.
+  const detBox = el.querySelector('#detected');
+  const notesIn = el.querySelector('#maintenance_notes');
+  const choices = new Map(); // what the person changed, by line
+  const refs = new Map();    // a stable reference per line, so a repeated save logs it once
+  let detected = [];
+  const areaOptions = (sel) => Object.entries(AREA_LABELS).map(([k, l]) => `<option value="${k}" ${k === sel ? 'selected' : ''}>${l}</option>`).join('');
+  const current = (d) => ({ include: d.isFault, area: d.area, location: d.location, priority: d.priority, flag: d.flag, ...choices.get(d.key) });
+  function drawDetected() {
+    if (!detBox) return;
+    detected = detectIssues(notesIn.value);
+    if (!detected.length) {
+      detBox.innerHTML = '<p class="det-empty">Faults you write here are picked out and added to the Maintenance log when you save, and emailed to the maintenance team.</p>';
+      return;
+    }
+    const n = detected.filter((d) => current(d).include).length;
+    detBox.innerHTML = `
+      <p class="det-head">${n ? `<b>${plural(n, 'fault', 'faults')}</b> will be added to the Maintenance log and emailed when you save.` : 'Nothing will be logged. Tick a line to log it.'}
+        <span class="muted">Untick anything that isn't a fault, or correct the details.</span></p>
+      <ul class="det-list">${detected.map((d, i) => { const c = current(d); return `
+        <li class="det-row ${c.include ? '' : 'off'} ${c.flag && c.include ? 'flagged' : ''}" data-i="${i}">
+          <label class="det-tick"><input type="checkbox" class="d-on" ${c.include ? 'checked' : ''} aria-label="Log this fault"></label>
+          <div class="det-main">
+            <div class="det-title">${esc(d.title)}</div>
+            ${d.isUpdate && !c.include ? '<div class="det-note">Looks like an update, not a new fault, so it won\'t be logged.</div>' : ''}
+            <div class="det-opts" ${c.include ? '' : 'hidden'}>
+              <select class="d-area" aria-label="Area">${areaOptions(c.area)}</select>
+              <input class="d-loc" value="${esc(c.location)}" placeholder="Exact spot" aria-label="Exact spot" maxlength="200">
+              <select class="d-pri" aria-label="How urgent">${Object.entries(PRIORITY_LABELS).map(([k, l]) => `<option value="${k}" ${k === c.priority ? 'selected' : ''}>${l}</option>`).join('')}</select>
+              <label class="check d-flag-l"><input type="checkbox" class="d-flag" ${c.flag ? 'checked' : ''}><span>Flag</span></label>
+            </div>
+          </div>
+        </li>`; }).join('')}</ul>`;
   }
-  const collectIssues = () => issueRows.map((r) => {
-    const q = (c) => r.el.querySelector(c);
-    return {
-      ref: r.ref, area: q('.i-area').value, location: q('.i-loc').value.trim(), title: q('.i-title').value.trim(),
-      description: q('.i-desc').value.trim(), priority: q('.i-pri').value, flag: q('.i-flag').checked, flag_reason: q('.i-why').value.trim(),
-      photos: r.picker.photos, photoRefs: (r.photoRefs ||= []), el: r.el,
-    };
+  if (detBox) {
+    let t;
+    notesIn.addEventListener('input', () => { clearTimeout(t); t = setTimeout(drawDetected, 250); });
+    detBox.addEventListener('change', (e) => {
+      const row = e.target.closest('.det-row');
+      if (!row) return;
+      const d = detected[Number(row.dataset.i)];
+      const q = (c) => row.querySelector(c);
+      choices.set(d.key, { include: q('.d-on').checked, area: q('.d-area').value, location: q('.d-loc').value.trim(), priority: q('.d-pri').value, flag: q('.d-flag').checked });
+      if (e.target.matches('.d-on, .d-flag')) drawDetected();
+    });
+    drawDetected();
+  }
+  const collectIssues = () => (detBox ? detected : []).filter((d) => current(d).include).map((d) => {
+    const c = current(d);
+    if (!refs.has(d.key)) refs.set(d.key, newRef());
+    return { ref: refs.get(d.key), area: c.area, location: c.location, title: d.title, description: '', priority: c.priority,
+      flag: c.flag, flag_reason: '', photos: [], photoRefs: [], el: detBox };
   });
 
   const fields = ['shift_date', 'shift_start', 'shift_end', 'on_duty', 'summary', ...SECTIONS.map(([k]) => k), 'member_experience_score'];
@@ -504,9 +497,7 @@ async function formView(el, me, id) {
     if (id) return;
     clearTimeout(draftTimer);
     draftTimer = setTimeout(() => {
-      // Photos are too big for the draft, so only the words are kept.
-      const issues = collectIssues().map(({ photos, photoRefs, el: _el, ref: _ref, ...rest }) => rest);
-      try { localStorage.setItem(draftKey, JSON.stringify({ ...collect(), issues, savedAt: new Date().toISOString() })); } catch { /* no storage */ }
+      try { localStorage.setItem(draftKey, JSON.stringify({ ...collect(), savedAt: new Date().toISOString() })); } catch { /* no storage */ }
     }, 400);
   }
   // Early / Late buttons fill in that shift's times for the chosen date.
@@ -549,16 +540,8 @@ async function formView(el, me, id) {
     const { data, actions } = collect();
     const newActions = actions.filter((a) => a.description);
 
-    // Maintenance issues: skip empty cards; a card with words needs an area and what's wrong.
-    const issues = collectIssues().filter((i) => i.title || i.area || i.location || i.description || i.photos.length);
-    const incomplete = issues.find((i) => !i.title || !i.area);
-    if (incomplete) {
-      btn.disabled = false;
-      incomplete.el.scrollIntoView({ block: 'center', behavior: 'smooth' });
-      (incomplete.el.querySelector(!incomplete.area ? '.i-area' : '.i-title')).focus();
-      toast(`Each maintenance issue needs ${!incomplete.area ? 'an area' : 'a line saying what\'s wrong'}.`, 'error');
-      return;
-    }
+    // Faults picked out of the Maintenance box (ticked ones only).
+    const issues = collectIssues();
     const issueParams = (i) => ({
       p_area: i.area, p_location: i.location, p_title: i.title, p_description: i.description,
       p_priority: i.priority, p_flag: i.flag, p_flag_reason: i.flag ? i.flag_reason : '',
