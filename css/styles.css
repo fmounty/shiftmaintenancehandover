@@ -1218,12 +1218,19 @@ body.net-shown main { padding-bottom: 7rem; }
 .det-opts[hidden] { display: none; }
 .det-opts select, .det-opts input { width: auto; min-width: 0; padding: .35rem .55rem; font-size: .9rem; margin: 0; }
 .det-opts .d-loc { flex: 1 1 8rem; }
-.det-opts .d-flag-l { position: relative; display: inline-grid; place-items: center; width: 2.9rem; min-height: 2.3rem; align-self: stretch; margin: 0; border: 1px solid var(--line); border-radius: var(--r-sm); color: var(--muted); cursor: pointer; transition: color .15s, background-color .15s, border-color .15s; }
-.det-opts .d-flag-l:hover { color: var(--rope); border-color: var(--rope); }
-.det-opts .d-flag-l input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: pointer; }
-.det-opts .d-flag-l svg { width: 1.25rem; height: 1.25rem; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; pointer-events: none; }
-.det-opts .d-flag-l:has(input:checked) { color: #fff; background: var(--rope); border-color: var(--rope); }
-.det-opts .d-flag-l:has(input:checked) .fl { fill: currentColor; }
-.det-opts .d-flag-l:has(input:focus-visible) { outline: 2px solid var(--link); outline-offset: 2px; }
-:root[data-theme="dark"] .det-opts .d-flag-l:has(input:checked) { color: #fff; }
+.flag-toggle { position: relative; display: inline-grid; place-items: center; width: 2.9rem; min-height: 2.3rem; align-self: stretch; margin: 0; border: 1px solid var(--line); border-radius: var(--r-sm); color: var(--muted); cursor: pointer; transition: color .15s, background-color .15s, border-color .15s; }
+.flag-toggle:hover { color: var(--rope); border-color: var(--rope); }
+.flag-toggle input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: pointer; }
+.flag-toggle svg { width: 1.25rem; height: 1.25rem; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; pointer-events: none; }
+.flag-toggle:has(input:checked) { color: #fff; background: var(--rope); border-color: var(--rope); }
+.flag-toggle:has(input:checked) .fl { fill: currentColor; }
+.flag-toggle:has(input:focus-visible) { outline: 2px solid var(--link); outline-offset: 2px; }
+:root[data-theme="dark"] .flag-toggle:has(input:checked) { color: #fff; }
+.flag-row { display: flex; gap: .85rem; align-items: flex-start; cursor: pointer; }
+.flag-row .flag-toggle { flex: none; width: 3rem; height: 3rem; align-self: flex-start; }
+.flag-row .flag-toggle svg { width: 1.45rem; height: 1.45rem; }
+.flag-row:hover .flag-toggle { color: var(--rope); border-color: var(--rope); }
+.flag-row:has(input:checked) .flag-toggle { color: #fff; }
+.flag-row-text { margin: 0; padding-top: .1rem; font-weight: 400; cursor: pointer; line-height: 1.45; }
+.flag-row-text .muted { font-size: .93rem; }
 .det-opts .d-pri { min-width: 7.6rem; } .det-opts .d-area { min-width: 9.5rem; }

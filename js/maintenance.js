@@ -1,9 +1,9 @@
 // Step 3 – maintenance log: report, track Open → In Progress → Resolved, comment, flag (emails managers).
 
-import { rpc, notifyFlaggedIssue } from './supabase.js?v=41';
-import { queueIssue, isOfflineError, newRef } from './outbox.js?v=41';
-import { photoPicker, uploadPhoto, preparePhoto, openViewer, thumbsHtml, MAX_PHOTOS } from './photos.js?v=41';
-import { esc, toast, friendlyError, ukDate, ukDateTime, AREA_LABELS, PRIORITY_LABELS, STATUS_LABELS, priorityBadge, SENSITIVE_NOTE_SHORT } from './utils.js?v=41';
+import { rpc, notifyFlaggedIssue } from './supabase.js?v=42';
+import { queueIssue, isOfflineError, newRef } from './outbox.js?v=42';
+import { photoPicker, uploadPhoto, preparePhoto, openViewer, thumbsHtml, MAX_PHOTOS } from './photos.js?v=42';
+import { esc, toast, friendlyError, ukDate, ukDateTime, AREA_LABELS, PRIORITY_LABELS, STATUS_LABELS, priorityBadge, SENSITIVE_NOTE_SHORT } from './utils.js?v=42';
 
 const FILTERS = [['open', 'Open'], ['flagged', 'Flagged'], ['resolved', 'Resolved'], ['all', 'All']];
 const STEPS = ['open', 'in_progress', 'resolved'];
@@ -323,8 +323,11 @@ async function formView(el, me, id) {
           <div class="panel-body" id="picker"></div>
         </div>
         <div class="panel flag-panel"><div class="panel-body">
-          <label class="check"><input type="checkbox" id="flag"> <span><b>Flag this as needing attention now</b><br>
-            <span class="muted">Every new issue is emailed to the maintenance team. Flag anything that affects safety, closes an area or needs fixing today: it's marked urgent and sends phone alerts.</span></span></label>
+          <div class="flag-row">
+            <label class="flag-toggle" title="Flag as needing attention now"><input type="checkbox" id="flag" aria-describedby="flagHelp"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 21V4"/><path class="fl" d="M5 4h11.5l-2.2 4.2 2.2 4.3H5z"/></svg></label>
+            <label class="flag-row-text" for="flag"><b id="flagTitle">Flag this as needing attention now</b><br>
+              <span class="muted" id="flagHelp">Every new issue is emailed to the maintenance team. Flag anything that affects safety, closes an area or needs fixing today: it's marked urgent and sends phone alerts.</span></label>
+          </div>
           <div id="flagReasonWrap" hidden>
             <label for="flagReason">Why it needs attention</label>
             <input id="flagReason" placeholder="e.g. Member trip hazard, area closed">
@@ -344,6 +347,7 @@ async function formView(el, me, id) {
   flag?.addEventListener('change', () => {
     el.querySelector('#flagReasonWrap').hidden = !flag.checked;
     el.querySelector('#saveBtn').textContent = flag.checked ? 'Report and flag' : 'Report issue';
+    el.querySelector('#flagTitle').textContent = flag.checked ? 'Flagged as needing attention now' : 'Flag this as needing attention now';
   });
 
   el.querySelector('#issueForm').onsubmit = async (e) => {

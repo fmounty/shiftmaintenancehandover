@@ -1,7 +1,7 @@
 // Insights: how the club is doing over time. Charts are plain SVG.
 
-import { rpc } from './supabase.js?v=41';
-import { esc, friendlyError, ukDate, AREA_LABELS } from './utils.js?v=41';
+import { rpc } from './supabase.js?v=42';
+import { esc, friendlyError, ukDate, AREA_LABELS } from './utils.js?v=42';
 
 const PERIODS = [[30, 'Last 30 days'], [90, 'Last 3 months'], [365, 'Last 12 months']];
 let period = 90;
