@@ -2,23 +2,23 @@
 // Step 1: username + password logins, roles, app layout, team admin and email recipients.
 // Handovers, maintenance and the dashboard are filled in by later steps.
 
-import { rpc, getToken, setToken, isConfigured, callFunction } from './supabase.js?v=26';
-import { APP_NAME, SITE_NAME } from './config.js?v=26';
-import { viewHandovers } from './handovers.js?v=26';
-import { viewMaintenance } from './maintenance.js?v=26';
-import { viewNotices, noticeCard, bindNoticeCards } from './notices.js?v=26';
-import { viewBriefing } from './briefing.js?v=26';
-import { viewInsights } from './insights.js?v=26';
-import { viewPlanned, plannedPanelHtml, bindJobCards } from './planned.js?v=26';
-import { initSearch, openSearch, shortcutLabel } from './search.js?v=26';
-import { viewHistory } from './history.js?v=26';
-import { getThemePref, setThemePref } from './theme.js?v=26';
-import { initOffline } from './offline.js?v=26';
-import { viewReport } from './report.js?v=26';
-import { viewKeys, keysPanelHtml } from './keys.js?v=26';
-import { setOutboxUser, flushOutbox, outbox } from './outbox.js?v=26';
-import { accountPushCard, adminPushCard } from './push.js?v=26';
-import { esc, toast, friendlyError, ukDate, ukTime, ukDateTime, ROLE_LABELS, AREA_LABELS, PRIORITY_LABELS } from './utils.js?v=26';
+import { rpc, getToken, setToken, isConfigured, callFunction } from './supabase.js?v=27';
+import { APP_NAME, SITE_NAME } from './config.js?v=27';
+import { viewHandovers } from './handovers.js?v=27';
+import { viewMaintenance } from './maintenance.js?v=27';
+import { viewNotices, noticeCard, bindNoticeCards } from './notices.js?v=27';
+import { viewBriefing } from './briefing.js?v=27';
+import { viewInsights } from './insights.js?v=27';
+import { viewPlanned, plannedPanelHtml, bindJobCards } from './planned.js?v=27';
+import { initSearch, openSearch, shortcutLabel } from './search.js?v=27';
+import { viewHistory } from './history.js?v=27';
+import { getThemePref, setThemePref } from './theme.js?v=27';
+import { initOffline } from './offline.js?v=27';
+import { viewReport } from './report.js?v=27';
+import { viewKeys, keysPanelHtml } from './keys.js?v=27';
+import { setOutboxUser, flushOutbox, outbox } from './outbox.js?v=27';
+import { accountPushCard, adminPushCard } from './push.js?v=27';
+import { esc, toast, friendlyError, ukDate, ukTime, ukDateTime, ROLE_LABELS, AREA_LABELS, PRIORITY_LABELS } from './utils.js?v=27';
 
 const app = document.getElementById('app');
 const state = { me: null, pulse: null, pulseTimer: null };
@@ -675,7 +675,11 @@ async function viewTeam(el) {
   nameInput.addEventListener('input', () => {
     if (userInput.dataset.touched) return;
     const parts = nameInput.value.trim().toLowerCase().split(/\s+/).filter(Boolean);
-    userInput.value = parts.length > 1 ? (parts[0][0] + parts[parts.length - 1]).replace(/[^a-z0-9._-]/g, '') : (parts[0] ?? '').replace(/[^a-z0-9._-]/g, '');
+    // First name plus the first letter of the surname: "Mia H" or "Mia Hughes" -> "miah".
+    const clean = (t) => t.replace(/[^a-z0-9]/g, '');
+    const first = clean(parts[0] ?? '');
+    const initial = parts.length > 1 ? clean(parts[parts.length - 1]).charAt(0) : '';
+    userInput.value = first + initial;
   });
   userInput.addEventListener('input', () => { userInput.dataset.touched = '1'; });
 

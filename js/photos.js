@@ -1,8 +1,8 @@
 // Photos: shrink in the browser before upload so they're quick on mobile data,
 // then show them as thumbnails with a full-screen viewer.
 
-import { rpc } from './supabase.js?v=26';
-import { toast, friendlyError } from './utils.js?v=26';
+import { rpc } from './supabase.js?v=27';
+import { toast, friendlyError } from './utils.js?v=27';
 
 export const MAX_PHOTOS = 6;
 
