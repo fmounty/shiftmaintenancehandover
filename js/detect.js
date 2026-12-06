@@ -50,7 +50,7 @@ const FAULT_WORDS = [
   'grinding', 'squeak', 'rattl', 'error', 'cold', 'no hot water', 'not heating', 'too hot', 'smell', 'needs fixing', 'needs repair',
   'needs replacing', 'needs looking at', 'needs checking', 'repair', 'replace', 'burnt out', 'blown', 'bulb', 'light out', 'lights out',
   'overflowing', 'flooding', 'flooded', 'wobbly', 'wobble', 'torn', 'ripped', 'snapped', 'sticking', 'slipping', 'alarm', 'dead',
-  'not draining', 'won’t', 'stopped', 'failed', 'failing', 'peeling', 'mould', 'mold', 'hole', 'unsafe', 'hazard',
+  'not draining', 'out of service', 'beeping', 'chirping', 'going off', 'safetykit out', 'safetykit off', 'safetykit down', 'not closing', 'not opening', 'won’t', 'stopped', 'failed', 'failing', 'peeling', 'mould', 'mold', 'hole', 'unsafe', 'hazard',
 ];
 
 // Reads like an update about something already known, not a new fault.
@@ -58,9 +58,18 @@ const UPDATE_WORDS = ['booked', 'fixed', 'repaired', 'resolved', 'sorted', 'comp
   'came out', 'has been', 'now working', 'working again', 'back in use', 'visited', 'replaced', 'chased', 'chasing', 'ordered',
   'awaiting', 'waiting for', 'quote'];
 
+// Routine visits, servicing and testing are updates too ("contractor in to service fire alarm").
+// "Out of service" is taken out first so it still counts as a fault.
+const UPDATE_RE = /\b(contractor|engineer|technician|electrician|plumber)s? (?:is |was |are |were )?(?:in|on site|onsite|here|attended|attending|booked|coming)\b|\bservic(?:e|ed|ing)\b|\b(?:inspection|inspected|ppm|routine|scheduled|planned|tested|testing|drill|maintenance visit|annual)\b|\b(?:weekly|monthly|annual) test\b|\b\w+ test\b(?! (?:failed|fail))/;
+
+// Safety equipment named in passing. "Fire alarm" or "smoke detector" shouldn't make a line
+// urgent on the word "fire" or "smoke", or a fault on the word "alarm". A real fault with them
+// still shows ("fire door not closing", "fire alarm panel showing a fault") and is set to High.
+const SAFETY_KIT = /\b(?:fire|smoke|heat|co|carbon monoxide) ?(?:alarms?|doors?|exits?|escapes?|extinguishers?|panels?|blankets?|detectors?|heads?|sensors?|marshals?|wardens?|safety|drills?|assembly point|risk assessment|curtains?)\b|\bemergency (?:lights?|lighting|exits?|stop|pull cords?|cords?|alarms?)\b/g;
+
 const URGENT_WORDS = ['urgent', 'asap', 'immediately', 'dangerous', 'danger', 'unsafe', 'hazard', 'flood', 'fire', 'smoke', 'sparking',
   'exposed wire', 'electric shock', 'gas leak', 'smell of gas', 'injur', 'emergency', 'evacuat'];
-const HIGH_WORDS = ['out of order', 'out of use', 'closed', 'had to close', 'leak', 'no hot water', 'not heating', 'tripping', 'blocked', 'overflowing',
+const HIGH_WORDS = ['out of order', 'out of use', 'out of service', 'closed', 'had to close', 'leak', 'no hot water', 'not heating', 'tripping', 'blocked', 'overflowing',
   'cold showers', 'not working', 'broken'];
 const LOW_WORDS = ['minor', 'cosmetic', 'small', 'slight', 'when possible', 'not urgent', 'low priority', 'at some point'];
 
@@ -89,9 +98,14 @@ export function detectIssues(text) {
     const area = findArea(lower);
     const spot = raw.match(SPOT);
     const location = spot ? `${cap(spot[1].toLowerCase())} ${spot[2]}` : '';
-    const priority = has(lower, URGENT_WORDS) ? 'urgent' : has(lower, LOW_WORDS) ? 'low' : has(lower, HIGH_WORDS) ? 'high' : 'medium';
-    const isUpdate = has(lower, UPDATE_WORDS);
-    const isFault = (has(lower, FAULT_WORDS) || has(lower, URGENT_WORDS)) && !isUpdate;
+    const kit = SAFETY_KIT.test(lower);
+    SAFETY_KIT.lastIndex = 0;
+    const scan = lower.replace(SAFETY_KIT, ' safetykit ').replace(/ {2,}/g, ' ');
+    const priority = has(scan, URGENT_WORDS) ? 'urgent'
+      : kit ? 'high'
+      : has(scan, LOW_WORDS) ? 'low' : has(scan, HIGH_WORDS) ? 'high' : 'medium';
+    const isUpdate = has(scan, UPDATE_WORDS) || UPDATE_RE.test(scan.replace(/out of service/g, ''));
+    const isFault = (has(scan, FAULT_WORDS) || has(scan, URGENT_WORDS)) && !isUpdate;
     const title = cap(raw.replace(/[.!?]+$/, '').trim()).slice(0, 200);
 
     return { key, title, area, location, priority, flag: priority === 'urgent', isFault, isUpdate };

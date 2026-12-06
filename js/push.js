@@ -2,8 +2,8 @@
 // My account: each person turns alerts on for each of their devices and picks what they want.
 // Alerts page: an admin turns the feature on with a key pair made in their own browser.
 
-import { rpc, callFunction } from './supabase.js?v=38';
-import { esc, toast, friendlyError } from './utils.js?v=38';
+import { rpc, callFunction } from './supabase.js?v=39';
+import { esc, toast, friendlyError } from './utils.js?v=39';
 
 const KINDS = [
   ['want_flags', 'Flagged maintenance issues', 'The moment someone flags a problem.'],
