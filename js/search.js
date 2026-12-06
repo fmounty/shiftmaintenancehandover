@@ -1,9 +1,9 @@
 // Quick search: Cmd/Ctrl+K (or "/") from anywhere. Finds handovers, issues,
 // notices and planned jobs, and jumps straight to common actions.
 
-import { rpc } from './supabase.js?v=32';
-import { esc, ukDate, AREA_LABELS, STATUS_LABELS, isManagerRole, isAdminRole } from './utils.js?v=32';
-import { setThemePref } from './theme.js?v=32';
+import { rpc } from './supabase.js?v=33';
+import { esc, ukDate, AREA_LABELS, STATUS_LABELS, isManagerRole, isAdminRole } from './utils.js?v=33';
+import { setThemePref } from './theme.js?v=33';
 
 const isMac = /Mac|iPhone|iPad/.test(navigator.platform || navigator.userAgent);
 export const shortcutLabel = isMac ? '⌘K' : 'Ctrl K';

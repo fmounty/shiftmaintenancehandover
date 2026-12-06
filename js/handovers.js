@@ -1,8 +1,8 @@
 // Step 2 – shift handovers: list, write/edit, read and acknowledge, open actions.
 
-import { rpc } from './supabase.js?v=32';
-import { queueHandover, isOfflineError, newRef } from './outbox.js?v=32';
-import { esc, toast, friendlyError, ukDate, ukTime, ukDateTime, PRIORITY_LABELS, priorityBadge, isManagerRole, sensitiveNotice } from './utils.js?v=32';
+import { rpc } from './supabase.js?v=33';
+import { queueHandover, isOfflineError, newRef } from './outbox.js?v=33';
+import { esc, toast, friendlyError, ukDate, ukTime, ukDateTime, PRIORITY_LABELS, priorityBadge, isManagerRole, sensitiveNotice } from './utils.js?v=33';
 
 const NEED_TO_KNOW = [
   ['member_incidents', 'Member incidents', 'A brief note only, e.g. "Slip on poolside, no injury, incident form done". No names or personal details.'],
@@ -14,6 +14,28 @@ const NEED_TO_KNOW = [
 
 const londonToday = () => new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/London' }).format(new Date());
 const londonTimeNow = () => new Intl.DateTimeFormat('en-GB', { timeZone: 'Europe/London', hour: '2-digit', minute: '2-digit', hour12: false }).format(new Date());
+// Club shift patterns, UK time. Weekend = Saturday and Sunday.
+const SHIFTS = {
+  weekday: { early: ['05:30', '14:00'], late: ['14:00', '22:00'] },
+  weekend: { early: ['06:30', '14:30'], late: ['13:00', '21:00'] },
+};
+const isWeekend = (iso) => [0, 6].includes(new Date(`${iso}T12:00:00Z`).getUTCDay());
+const shiftTimes = (iso, which) => SHIFTS[isWeekend(iso) ? 'weekend' : 'weekday'][which];
+const toMins = (t) => Number(t.slice(0, 2)) * 60 + Number(t.slice(3, 5));
+const dayBefore = (iso) => { const d = new Date(`${iso}T12:00:00Z`); d.setUTCDate(d.getUTCDate() - 1); return d.toISOString().slice(0, 10); };
+
+// Which shift is probably being handed over, from when the handover is written.
+// Closer to the early shift's finish than the late shift's: early. After midnight
+// (before 04:00): the previous day's late shift.
+function guessShift() {
+  const now = toMins(londonTimeNow());
+  let date = londonToday();
+  if (now < 4 * 60) return { date: dayBefore(date), which: 'late' };
+  const p = SHIFTS[isWeekend(date) ? 'weekend' : 'weekday'];
+  const midpoint = (toMins(p.early[1]) + toMins(p.late[1])) / 2;
+  return { date, which: now < midpoint ? 'early' : 'late' };
+}
+
 const plural = (n, one, many) => `${n} ${n === 1 ? one : many}`;
 
 let staffCache;
@@ -272,7 +294,9 @@ async function formView(el, me, id) {
 
   let draft = null;
   if (!id) { try { draft = JSON.parse(localStorage.getItem(draftKey) || 'null'); } catch { draft = null; } }
-  const v = h || draft?.data || { shift_date: londonToday(), shift_end: londonTimeNow(), on_duty: me.full_name };
+  const guess = guessShift();
+  const [gStart, gEnd] = shiftTimes(guess.date, guess.which);
+  const v = h || draft?.data || { shift_date: guess.date, shift_start: gStart, shift_end: gEnd, on_duty: me.full_name };
   const val = (k) => esc(v[k] ?? '');
   const time = (k) => esc((v[k] || '').slice(0, 5));
 
@@ -287,6 +311,10 @@ async function formView(el, me, id) {
           <div><label for="shift_date">Date</label><input id="shift_date" type="date" required value="${val('shift_date')}"></div>
           <div><label for="shift_start">Shift start</label><input id="shift_start" type="time" value="${time('shift_start')}"></div>
           <div><label for="shift_end">Shift end</label><input id="shift_end" type="time" value="${time('shift_end')}"></div>
+        </div>
+        <div class="chips shift-chips" role="group" aria-label="Shift">
+          <button type="button" class="chip" data-shift="early" aria-pressed="false">Early shift</button>
+          <button type="button" class="chip" data-shift="late" aria-pressed="false">Late shift</button>
         </div>
         <label for="on_duty">Who was on duty</label>
         <input id="on_duty" value="${val('on_duty')}" placeholder="e.g. Fin M (DM), Josh S, Alice P">
@@ -356,6 +384,33 @@ async function formView(el, me, id) {
       try { localStorage.setItem(draftKey, JSON.stringify({ ...collect(), savedAt: new Date().toISOString() })); } catch { /* no storage */ }
     }, 400);
   }
+  // Early / Late buttons fill in that shift's times for the chosen date.
+  const dateIn = el.querySelector('#shift_date');
+  const startIn = el.querySelector('#shift_start');
+  const endIn = el.querySelector('#shift_end');
+  const chips = [...el.querySelectorAll('[data-shift]')];
+  const markChip = () => {
+    const d = dateIn.value;
+    chips.forEach((c) => {
+      const [a, b] = d ? shiftTimes(d, c.dataset.shift) : [];
+      c.setAttribute('aria-pressed', String(Boolean(d) && startIn.value === a && endIn.value === b));
+    });
+  };
+  const applyShift = (which) => {
+    if (!dateIn.value) return;
+    [startIn.value, endIn.value] = shiftTimes(dateIn.value, which);
+    markChip();
+    saveDraft();
+  };
+  chips.forEach((c) => c.onclick = () => applyShift(c.dataset.shift));
+  // Changing the date keeps the same shift but uses that day's times (weekday or weekend).
+  dateIn.addEventListener('change', () => {
+    const on = chips.find((c) => c.getAttribute('aria-pressed') === 'true');
+    if (on) applyShift(on.dataset.shift); else markChip();
+  });
+  [startIn, endIn].forEach((i) => i.addEventListener('input', markChip));
+  markChip();
+
   el.querySelector('#hoForm').addEventListener('input', saveDraft);
   el.querySelector('#discard')?.addEventListener('click', () => {
     try { localStorage.removeItem(draftKey); } catch { /* ignore */ }

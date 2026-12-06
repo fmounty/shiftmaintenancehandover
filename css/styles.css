@@ -1166,3 +1166,4 @@ body.net-shown main { padding-bottom: 7rem; }
 .field-hint { margin: -.15rem 0 .4rem; font-size: .88rem; color: var(--muted); }
 .auth-note { margin: 1rem 0 0; font-size: .85rem; color: var(--muted); line-height: 1.45; text-align: center; }
 @media print { .data-notice { display: none; } }
+.shift-chips { margin: .55rem 0 .2rem; }
