@@ -4,8 +4,8 @@
 // Every entry carries a reference made here, so the database stores it once
 // even if a send is repeated after the signal drops halfway.
 
-import { rpc, notifyFlaggedIssue } from './supabase.js?v=33';
-import { toast } from './utils.js?v=33';
+import { rpc, notifyFlaggedIssue } from './supabase.js?v=34';
+import { toast } from './utils.js?v=34';
 
 const DB = 'mh-outbox';
 const STORE = 'items';
@@ -41,7 +41,9 @@ const remove = (ref) => run('readwrite', (s) => s.delete(ref));
 
 async function refresh() {
   const items = await allItems();
-  outbox.mine = items.filter((i) => user && i.staffId === user.id).sort((a, b) => a.createdAt.localeCompare(b.createdAt));
+  // Oldest first, and a handover before anything written with it (its issues link to it).
+  outbox.mine = items.filter((i) => user && i.staffId === user.id)
+    .sort((a, b) => a.createdAt.localeCompare(b.createdAt) || (a.kind === 'handover' ? -1 : 0) - (b.kind === 'handover' ? -1 : 0));
   outbox.others = items.length - outbox.mine.length;
   window.dispatchEvent(new Event('outbox-change'));
 }
@@ -67,11 +69,11 @@ export async function queueHandover({ ref, data, actions }) {
 }
 
 // `issueId` is set when the issue itself got through but some photos didn't.
-export async function queueIssue({ ref, params, photos = [], flagged, issueId = null }) {
+export async function queueIssue({ ref, params, photos = [], flagged, issueId = null, handoverRef = null }) {
   await put({
     ref, kind: 'issue', staffId: user.id, createdAt: new Date().toISOString(),
     label: params.p_title || 'Fault report',
-    params, photos, flagged, issueId, emailed: false, error: null,
+    params, photos, flagged, issueId, handoverRef, emailed: false, error: null,
   });
   await refresh();
 }
@@ -116,7 +118,9 @@ async function send(item) {
     return;
   }
   if (!item.issueId) {
-    item.issueId = await rpc('app_issue_save_ref', { p_ref: item.ref, p_written_at: item.createdAt, ...item.params });
+    item.issueId = await rpc('app_issue_save_ref', {
+      p_ref: item.ref, p_written_at: item.createdAt, ...item.params, ...(item.handoverRef ? { p_handover_ref: item.handoverRef } : {}),
+    });
     await put(item);
   }
   while (item.photos.length) {

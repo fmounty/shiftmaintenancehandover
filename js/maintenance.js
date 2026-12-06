@@ -1,9 +1,9 @@
 // Step 3 – maintenance log: report, track Open → In Progress → Resolved, comment, flag (emails managers).
 
-import { rpc, notifyFlaggedIssue } from './supabase.js?v=33';
-import { queueIssue, isOfflineError, newRef } from './outbox.js?v=33';
-import { photoPicker, uploadPhoto, preparePhoto, openViewer, thumbsHtml, MAX_PHOTOS } from './photos.js?v=33';
-import { esc, toast, friendlyError, ukDate, ukDateTime, AREA_LABELS, PRIORITY_LABELS, STATUS_LABELS, priorityBadge, SENSITIVE_NOTE_SHORT } from './utils.js?v=33';
+import { rpc, notifyFlaggedIssue } from './supabase.js?v=34';
+import { queueIssue, isOfflineError, newRef } from './outbox.js?v=34';
+import { photoPicker, uploadPhoto, preparePhoto, openViewer, thumbsHtml, MAX_PHOTOS } from './photos.js?v=34';
+import { esc, toast, friendlyError, ukDate, ukDateTime, AREA_LABELS, PRIORITY_LABELS, STATUS_LABELS, priorityBadge, SENSITIVE_NOTE_SHORT } from './utils.js?v=34';
 
 const FILTERS = [['open', 'Open'], ['flagged', 'Flagged'], ['resolved', 'Resolved'], ['all', 'All']];
 const STEPS = ['open', 'in_progress', 'resolved'];
@@ -108,7 +108,7 @@ async function detailView(el, me, id) {
       <div>
         <div class="muted">${esc(AREA_LABELS[i.area])}${i.location ? `, ${esc(i.location)}` : ''}</div>
         <h1>${esc(i.title)}</h1>
-        <div class="issue-meta">${priorityBadge(i.priority)} <span>Reported by ${esc(i.reporter_name)} ${ukDateTime(i.written_offline_at || i.created_at)}${i.written_offline_at ? ` <span class="offline-note">(written with no signal, sent ${ukDateTime(i.created_at)})</span>` : ''}</span></div>
+        <div class="issue-meta">${priorityBadge(i.priority)} <span>Reported by ${esc(i.reporter_name)}${i.handover_id ? ` in <a href="#/handovers/${i.handover_id}">their handover</a>` : ''} ${ukDateTime(i.written_offline_at || i.created_at)}${i.written_offline_at ? ` <span class="offline-note">(written with no signal, sent ${ukDateTime(i.created_at)})</span>` : ''}</span></div>
       </div>
       <div class="row">
         ${i.can_edit ? `<a class="btn secondary" href="#/maintenance/${i.id}/edit">Edit</a>` : ''}

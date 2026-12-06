@@ -1,8 +1,9 @@
 // Step 2 – shift handovers: list, write/edit, read and acknowledge, open actions.
 
-import { rpc } from './supabase.js?v=33';
-import { queueHandover, isOfflineError, newRef } from './outbox.js?v=33';
-import { esc, toast, friendlyError, ukDate, ukTime, ukDateTime, PRIORITY_LABELS, priorityBadge, isManagerRole, sensitiveNotice } from './utils.js?v=33';
+import { rpc, notifyFlaggedIssue } from './supabase.js?v=34';
+import { queueHandover, queueIssue, isOfflineError, newRef } from './outbox.js?v=34';
+import { photoPicker } from './photos.js?v=34';
+import { esc, toast, friendlyError, ukDate, ukTime, ukDateTime, PRIORITY_LABELS, priorityBadge, isManagerRole, sensitiveNotice, AREA_LABELS, STATUS_LABELS, SENSITIVE_NOTE_SHORT } from './utils.js?v=34';
 
 const NEED_TO_KNOW = [
   ['member_incidents', 'Member incidents', 'A brief note only, e.g. "Slip on poolside, no injury, incident form done". No names or personal details.'],
@@ -214,6 +215,17 @@ async function detailView(el, me, id) {
       </div>
 
       <div>
+        ${h.issues?.length ? `
+        <div class="panel">
+          <div class="panel-head"><h2>Maintenance issues</h2><a href="#/maintenance">Maintenance log</a></div>
+          <div class="panel-body">
+            <ul class="ho-issues">${h.issues.map((i) => `
+              <li><a href="#/maintenance/${i.id}">${i.flagged ? '<span class="flag-mark" title="Flagged">⚑</span> ' : ''}<b>${esc(i.title)}</b></a>
+                <span class="muted">${esc(AREA_LABELS[i.area] || i.area)}${i.location ? `, ${esc(i.location)}` : ''}</span>
+                <span class="ho-issue-meta">${priorityBadge(i.priority)} <span class="pill ${i.status === 'resolved' ? 'ok' : 'off'}">${esc(STATUS_LABELS[i.status] || i.status)}</span></span></li>`).join('')}
+            </ul>
+          </div>
+        </div>` : ''}
         <div class="panel">
           <div class="panel-head"><h2>Outstanding actions</h2><span class="muted">${h.open_actions} open</span></div>
           <div class="panel-body">
@@ -335,6 +347,16 @@ async function formView(el, me, id) {
       </div>
 
       <div class="panel">
+        <div class="panel-head"><h2>Maintenance issues</h2><span class="muted">Anything broken or not working</span></div>
+        <div class="panel-body">
+          ${id ? `<p class="muted" style="margin:0">To report a new fault, use <a href="#/maintenance/new">Report an issue</a>.</p>` : `
+          <p class="muted" style="margin-top:0">Each one goes on the Maintenance log when you save. Tick Flag for anything that needs the maintenance team straight away: they'll be emailed.</p>
+          <div id="newIssues"></div>
+          <button class="btn secondary small" type="button" id="addIssue">Add a maintenance issue</button>`}
+        </div>
+      </div>
+
+      <div class="panel">
         <div class="panel-head"><h2>${id ? 'Add outstanding actions' : 'Outstanding actions'}</h2></div>
         <div class="panel-body">
           ${id && h.actions.length ? `<p class="muted">This handover already has ${plural(h.actions.length, 'action', 'actions')}. Tick, reassign or delete them from the handover page.</p>` : ''}
@@ -368,6 +390,65 @@ async function formView(el, me, id) {
   if (!id && !rows.children.length) addRow();
   el.querySelector('#addRow').onclick = () => addRow().querySelector('.desc').focus();
 
+  // Maintenance issues written as part of the handover.
+  const issueBox = el.querySelector('#newIssues');
+  const issueRows = []; // { el, picker, ref }
+  let issueSeq = 0;
+  const renumber = () => issueRows.forEach((r, n) => { r.el.querySelector('.ho-issue-n').textContent = `Issue ${n + 1}`; });
+  const addIssue = (v = {}) => {
+    const n = ++issueSeq;
+    const div = document.createElement('div');
+    div.className = 'ho-issue';
+    div.innerHTML = `
+      <div class="ho-issue-head"><b class="ho-issue-n"></b><button type="button" class="btn small secondary i-remove">Remove</button></div>
+      <div class="two">
+        <div><label for="iArea${n}">Area</label>
+          <select id="iArea${n}" class="i-area"><option value="">Choose an area</option>${Object.entries(AREA_LABELS).map(([k, l]) =>
+            `<option value="${k}" ${v.area === k ? 'selected' : ''}>${l}</option>`).join('')}</select></div>
+        <div><label for="iLoc${n}">Exact spot <span class="muted">(optional)</span></label>
+          <input id="iLoc${n}" class="i-loc" maxlength="200" value="${esc(v.location || '')}" placeholder="e.g. Treadmill 4"></div>
+      </div>
+      <label for="iTitle${n}">What's wrong?</label>
+      <input id="iTitle${n}" class="i-title" maxlength="200" value="${esc(v.title || '')}" placeholder="e.g. Belt slipping when running fast">
+      <label for="iDesc${n}">More detail <span class="muted">(optional)</span></label>
+      <p class="field-hint">${esc(SENSITIVE_NOTE_SHORT)}</p>
+      <textarea id="iDesc${n}" class="i-desc" rows="2" placeholder="When it started, whether it's taped off or out of use">${esc(v.description || '')}</textarea>
+      <div class="two ho-issue-opts">
+        <div><label for="iPri${n}">How urgent?</label>${prioritySelect(`iPri${n}`, v.priority || 'medium').replace(`class="iPri${n}"`, 'class="i-pri"')}</div>
+        <div class="ho-issue-flag">
+          <label class="check"><input type="checkbox" class="i-flag" ${v.flag ? 'checked' : ''}><span><b>Flag it</b>: email the maintenance team now</span></label>
+        </div>
+      </div>
+      <div class="i-flag-why" ${v.flag ? '' : 'hidden'}>
+        <label for="iWhy${n}">Why does it need attention now? <span class="muted">(optional)</span></label>
+        <input id="iWhy${n}" class="i-why" maxlength="300" value="${esc(v.flag_reason || '')}" placeholder="e.g. Pool may need to close">
+      </div>
+      <div class="i-photos"></div>`;
+    issueBox.appendChild(div);
+    const row = { el: div, picker: photoPicker(div.querySelector('.i-photos')), ref: newRef() };
+    issueRows.push(row);
+    const flag = div.querySelector('.i-flag');
+    flag.onchange = () => { div.querySelector('.i-flag-why').hidden = !flag.checked; div.classList.toggle('is-flagged', flag.checked); };
+    div.classList.toggle('is-flagged', flag.checked);
+    div.querySelector('.i-remove').onclick = () => {
+      issueRows.splice(issueRows.indexOf(row), 1); div.remove(); renumber(); saveDraft();
+    };
+    renumber();
+    return div;
+  };
+  if (issueBox) {
+    (draft?.issues || []).forEach(addIssue);
+    el.querySelector('#addIssue').onclick = () => addIssue().querySelector('.i-area').focus();
+  }
+  const collectIssues = () => issueRows.map((r) => {
+    const q = (c) => r.el.querySelector(c);
+    return {
+      ref: r.ref, area: q('.i-area').value, location: q('.i-loc').value.trim(), title: q('.i-title').value.trim(),
+      description: q('.i-desc').value.trim(), priority: q('.i-pri').value, flag: q('.i-flag').checked, flag_reason: q('.i-why').value.trim(),
+      photos: r.picker.photos, photoRefs: (r.photoRefs ||= []), el: r.el,
+    };
+  });
+
   const fields = ['shift_date', 'shift_start', 'shift_end', 'on_duty', 'summary', 'actions_completed', ...NEED_TO_KNOW.map(([k]) => k)];
   const collect = () => ({
     data: Object.fromEntries(fields.map((f) => [f, el.querySelector('#' + f).value])),
@@ -381,7 +462,9 @@ async function formView(el, me, id) {
     if (id) return;
     clearTimeout(draftTimer);
     draftTimer = setTimeout(() => {
-      try { localStorage.setItem(draftKey, JSON.stringify({ ...collect(), savedAt: new Date().toISOString() })); } catch { /* no storage */ }
+      // Photos are too big for the draft, so only the words are kept.
+      const issues = collectIssues().map(({ photos, photoRefs, el: _el, ref: _ref, ...rest }) => rest);
+      try { localStorage.setItem(draftKey, JSON.stringify({ ...collect(), issues, savedAt: new Date().toISOString() })); } catch { /* no storage */ }
     }, 400);
   }
   // Early / Late buttons fill in that shift's times for the chosen date.
@@ -423,13 +506,73 @@ async function formView(el, me, id) {
     btn.disabled = true;
     const { data, actions } = collect();
     const newActions = actions.filter((a) => a.description);
+
+    // Maintenance issues: skip empty cards; a card with words needs an area and what's wrong.
+    const issues = collectIssues().filter((i) => i.title || i.area || i.location || i.description || i.photos.length);
+    const incomplete = issues.find((i) => !i.title || !i.area);
+    if (incomplete) {
+      btn.disabled = false;
+      incomplete.el.scrollIntoView({ block: 'center', behavior: 'smooth' });
+      (incomplete.el.querySelector(!incomplete.area ? '.i-area' : '.i-title')).focus();
+      toast(`Each maintenance issue needs ${!incomplete.area ? 'an area' : 'a line saying what\'s wrong'}.`, 'error');
+      return;
+    }
+    const issueParams = (i) => ({
+      p_area: i.area, p_location: i.location, p_title: i.title, p_description: i.description,
+      p_priority: i.priority, p_flag: i.flag, p_flag_reason: i.flag ? i.flag_reason : '',
+    });
+    const photosWithRefs = (i) => i.photos.map((ph, n) => ({ ...ph, ref: (i.photoRefs ||= [])[n] ||= newRef() }));
+    const queueIssueLater = (i, issueId = null, remaining = null) => queueIssue({
+      ref: i.ref, params: issueParams(i), photos: remaining ?? photosWithRefs(i), flagged: i.flag, issueId, handoverRef: ref,
+    });
+
     const keepForLater = async () => {
       await queueHandover({ ref, data, actions: newActions });
+      for (const i of issues) await queueIssueLater(i); // sent after the handover, in order
       clearTimeout(draftTimer);
       try { localStorage.removeItem(draftKey); } catch { /* ignore */ }
-      toast("No signal, so your handover is saved on this device. It'll send by itself when you're back on signal.");
+      toast(`No signal, so your handover${issues.length ? ' and maintenance issues are' : ' is'} saved on this device. It'll send by itself when you're back on signal.`);
       location.hash = '#/handovers';
     };
+
+    // Report the handover's issues one by one. If the signal goes part-way, the rest wait on the device.
+    async function reportIssues() {
+      const result = { reported: 0, flagged: 0, emailed: 0, waiting: 0, problems: [] };
+      for (let k = 0; k < issues.length; k++) {
+        const i = issues[k];
+        btn.textContent = `Reporting issue ${k + 1} of ${issues.length}…`;
+        let issueId = null;
+        try {
+          issueId = await rpc('app_issue_save_ref', { p_ref: i.ref, p_written_at: null, ...issueParams(i), p_handover_ref: ref });
+          const photos = photosWithRefs(i);
+          for (let n = 0; n < photos.length; n++) {
+            const ph = photos[n];
+            try {
+              await rpc('app_issue_photo_add_ref', { p_ref: ph.ref, p_issue: issueId, p_mime: 'image/jpeg',
+                p_data: ph.full.slice(ph.full.indexOf(',') + 1), p_thumb: ph.thumb.slice(ph.thumb.indexOf(',') + 1) });
+            } catch (err) {
+              if (isOfflineError(err)) throw Object.assign(err, { remaining: photos.slice(n) });
+              result.problems.push(`A photo on "${i.title}" didn't upload`);
+            }
+          }
+          result.reported++;
+          if (i.flag) {
+            result.flagged++;
+            const res = await notifyFlaggedIssue(issueId);
+            if (res.ok) result.emailed++;
+            else result.problems.push(`The flag email for "${i.title}" didn't send: ${res.reason}`);
+          }
+        } catch (err) {
+          if (!isOfflineError(err)) { result.problems.push(`"${i.title}" wasn't reported: ${friendlyError(err)}`); continue; }
+          await queueIssueLater(i, issueId, err.remaining ?? null);
+          for (const rest of issues.slice(k + 1)) await queueIssueLater(rest);
+          result.waiting = issues.length - k;
+          break;
+        }
+      }
+      return result;
+    }
+
     try {
       if (!id && !navigator.onLine) return await keepForLater();
       const newId = id
@@ -437,7 +580,19 @@ async function formView(el, me, id) {
         : await rpc('app_handover_save_ref', { p_ref: ref, p_written_at: null, p_data: data, p_new_actions: newActions });
       clearTimeout(draftTimer);
       if (!id) { try { localStorage.removeItem(draftKey); } catch { /* ignore */ } }
-      toast(id ? 'Changes saved.' : 'Handover saved. The next person will see it when they sign in.');
+      if (id) { toast('Changes saved.'); location.hash = `#/handovers/${newId}`; return; }
+
+      const r = issues.length ? await reportIssues() : null;
+      let msg = 'Handover saved. The next person will see it when they sign in.';
+      if (r) {
+        const bits = [];
+        if (r.reported) bits.push(`${plural(r.reported, 'maintenance issue', 'maintenance issues')} reported`);
+        if (r.emailed) bits.push(`${r.emailed} flagged and emailed`);
+        if (r.waiting) bits.push(`${r.waiting} waiting for signal`);
+        if (bits.length) msg = `Handover saved, ${bits.join(', ')}.`;
+      }
+      toast(msg);
+      if (r?.problems.length) setTimeout(() => toast(r.problems.join('. ') + '.', 'error'), 600);
       location.hash = `#/handovers/${newId}`;
     } catch (err) {
       if (!id && isOfflineError(err)) {
