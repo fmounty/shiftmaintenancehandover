@@ -1,12 +1,12 @@
 // Step 2 – shift handovers: list, write/edit, read and acknowledge, open actions.
 
-import { rpc } from './supabase.js?v=31';
-import { queueHandover, isOfflineError, newRef } from './outbox.js?v=31';
-import { esc, toast, friendlyError, ukDate, ukTime, ukDateTime, PRIORITY_LABELS, priorityBadge, isManagerRole, sensitiveNotice } from './utils.js?v=31';
+import { rpc } from './supabase.js?v=32';
+import { queueHandover, isOfflineError, newRef } from './outbox.js?v=32';
+import { esc, toast, friendlyError, ukDate, ukTime, ukDateTime, PRIORITY_LABELS, priorityBadge, isManagerRole, sensitiveNotice } from './utils.js?v=32';
 
 const NEED_TO_KNOW = [
-  ['member_incidents', 'Member incidents', 'A brief note only, e.g. "Slip on poolside, no injury, incident form done (ref 1234)". No names or personal details.'],
-  ['first_aid', 'First aid given', 'A brief note only, e.g. "Minor cut treated in gym, accident form done (ref 1235)". No names or medical details.'],
+  ['member_incidents', 'Member incidents', 'A brief note only, e.g. "Slip on poolside, no injury, incident form done". No names or personal details.'],
+  ['first_aid', 'First aid given', 'A brief note only, e.g. "Minor cut treated in gym, accident form done". No names or medical details.'],
   ['pool_checks', 'Pool checks', 'Readings, closures, anything unusual with the pools or spa'],
   ['opening_closing_checks', 'Opening and closing checks', 'Anything not done or not right'],
   ['other_notes', 'Anything else to know', 'Visitors, deliveries, staffing, events tomorrow'],

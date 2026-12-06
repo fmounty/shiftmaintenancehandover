@@ -2,23 +2,23 @@
 // Step 1: username + password logins, roles, app layout, team admin and email recipients.
 // Handovers, maintenance and the dashboard are filled in by later steps.
 
-import { rpc, getToken, setToken, isConfigured, callFunction } from './supabase.js?v=31';
-import { APP_NAME, SITE_NAME } from './config.js?v=31';
-import { viewHandovers } from './handovers.js?v=31';
-import { viewMaintenance } from './maintenance.js?v=31';
-import { viewNotices, noticeCard, bindNoticeCards } from './notices.js?v=31';
-import { viewBriefing } from './briefing.js?v=31';
-import { viewInsights } from './insights.js?v=31';
-import { viewPlanned, plannedPanelHtml, bindJobCards } from './planned.js?v=31';
-import { initSearch, openSearch, shortcutLabel } from './search.js?v=31';
-import { viewHistory } from './history.js?v=31';
-import { getThemePref, setThemePref } from './theme.js?v=31';
-import { initOffline } from './offline.js?v=31';
-import { viewReport } from './report.js?v=31';
-import { viewKeys, keysPanelHtml } from './keys.js?v=31';
-import { setOutboxUser, flushOutbox, outbox } from './outbox.js?v=31';
-import { accountPushCard, adminPushCard } from './push.js?v=31';
-import { esc, toast, friendlyError, ukDate, ukTime, ukDateTime, ROLE_LABELS, AREA_LABELS, PRIORITY_LABELS, isManagerRole, isAdminRole } from './utils.js?v=31';
+import { rpc, getToken, setToken, isConfigured, callFunction } from './supabase.js?v=32';
+import { APP_NAME, SITE_NAME } from './config.js?v=32';
+import { viewHandovers } from './handovers.js?v=32';
+import { viewMaintenance } from './maintenance.js?v=32';
+import { viewNotices, noticeCard, bindNoticeCards } from './notices.js?v=32';
+import { viewBriefing } from './briefing.js?v=32';
+import { viewInsights } from './insights.js?v=32';
+import { viewPlanned, plannedPanelHtml, bindJobCards } from './planned.js?v=32';
+import { initSearch, openSearch, shortcutLabel } from './search.js?v=32';
+import { viewHistory } from './history.js?v=32';
+import { getThemePref, setThemePref } from './theme.js?v=32';
+import { initOffline } from './offline.js?v=32';
+import { viewReport } from './report.js?v=32';
+import { viewKeys, keysPanelHtml } from './keys.js?v=32';
+import { setOutboxUser, flushOutbox, outbox } from './outbox.js?v=32';
+import { accountPushCard, adminPushCard } from './push.js?v=32';
+import { esc, toast, friendlyError, ukDate, ukTime, ukDateTime, ROLE_LABELS, AREA_LABELS, PRIORITY_LABELS, isManagerRole, isAdminRole } from './utils.js?v=32';
 
 const app = document.getElementById('app');
 const state = { me: null, pulse: null, pulseTimer: null };

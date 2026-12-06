@@ -99,6 +99,6 @@ export function sensitiveNotice(extra = '') {
     <div><b>Don't record sensitive information here.</b> This app is for maintenance updates and need-to-know information between shifts.
       Leave out names, medical details, and anything about safeguarding, complaints against people, or HR matters.
       Report those through the club's proper process (accident and incident forms, safeguarding procedure, or your line manager)
-      and, if useful, just note here that it's been reported and its reference number.${extra}</div>
+      and, if useful, just note here that it's been reported.${extra}</div>
   </aside>`;
 }
