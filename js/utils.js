@@ -77,6 +77,7 @@ const ERRORS = {
   key_retired: 'That key is marked as not in use.',
   already_returned: 'That key has already been signed back in.',
   bad_due: 'Pick a due-back time in the future (up to 30 days ahead).',
+  bad_score: 'The member experience score needs to be a number from 0 to 100.',
   push_not_set_up: "Phone notifications aren't switched on for the club yet.",
   not_found: 'That record no longer exists.',
   too_many_photos: 'That issue already has the maximum of 6 photos.',

@@ -1184,3 +1184,17 @@ body.net-shown main { padding-bottom: 7rem; }
 .ho-issues li > .muted { grid-column: 1; font-size: .9rem; }
 .ho-issue-meta { grid-column: 2; grid-row: 1 / 3; align-self: center; display: flex; gap: .35rem; }
 @media print { .ho-issue-meta .pill { border: 1px solid #999; } }
+
+/* ---------- Handover sections ---------- */
+.ho-form .ho-sec .panel-head h2 { font-size: 1.05rem; }
+.ho-form .ho-sec .panel-body textarea { margin-top: 0; }
+.ho-form > .data-notice { margin-bottom: 1.1rem; }
+.ho-sub { font-size: .98rem; margin: 1.1rem 0 .35rem; color: var(--heading); }
+.mx-row { display: grid; grid-template-columns: 9rem 1fr; gap: 0 1rem; align-items: start; }
+@media (max-width: 560px) { .mx-row { grid-template-columns: 1fr; } }
+.pct-input { position: relative; }
+.pct-input input { padding-right: 2rem; font-size: 1.2rem; font-weight: 700; font-variant-numeric: tabular-nums; }
+.pct-input span { position: absolute; right: .8rem; top: 50%; transform: translateY(-50%); color: var(--muted); font-weight: 700; pointer-events: none; }
+.mx-score { margin: 0 0 .3rem; font-size: 1rem; }
+.mx-score b { font-family: var(--display); font-size: 2rem; color: var(--heading); font-variant-numeric: tabular-nums; }
+.ntk.star h3 { color: var(--amber); }

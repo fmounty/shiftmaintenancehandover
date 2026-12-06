@@ -1,7 +1,7 @@
 // Notice board: managers post notices, everyone confirms they've read them.
 
-import { rpc } from './supabase.js?v=35';
-import { esc, toast, friendlyError, ukDate, ukDateTime, isManagerRole, SENSITIVE_NOTE_SHORT } from './utils.js?v=35';
+import { rpc } from './supabase.js?v=36';
+import { esc, toast, friendlyError, ukDate, ukDateTime, isManagerRole, SENSITIVE_NOTE_SHORT } from './utils.js?v=36';
 
 const isManager = (me) => isManagerRole(me.role);
 const londonToday = () => new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/London' }).format(new Date());

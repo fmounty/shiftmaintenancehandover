@@ -1,17 +1,34 @@
 // Step 2 – shift handovers: list, write/edit, read and acknowledge, open actions.
 
-import { rpc, notifyFlaggedIssue } from './supabase.js?v=35';
-import { queueHandover, queueIssue, isOfflineError, newRef } from './outbox.js?v=35';
-import { photoPicker } from './photos.js?v=35';
-import { esc, toast, friendlyError, ukDate, ukTime, ukDateTime, PRIORITY_LABELS, priorityBadge, isManagerRole, sensitiveNotice, AREA_LABELS, STATUS_LABELS, SENSITIVE_NOTE_SHORT } from './utils.js?v=35';
+import { rpc, notifyFlaggedIssue } from './supabase.js?v=36';
+import { queueHandover, queueIssue, isOfflineError, newRef } from './outbox.js?v=36';
+import { photoPicker } from './photos.js?v=36';
+import { esc, toast, friendlyError, ukDate, ukTime, ukDateTime, PRIORITY_LABELS, priorityBadge, isManagerRole, sensitiveNotice, AREA_LABELS, STATUS_LABELS, SENSITIVE_NOTE_SHORT } from './utils.js?v=36';
 
-const NEED_TO_KNOW = [
-  ['member_incidents', 'Member incidents', 'A brief note only, e.g. "Slip on poolside, no injury, incident form done". No names or personal details.'],
-  ['first_aid', 'First aid given', 'A brief note only, e.g. "Minor cut treated in gym, accident form done". No names or medical details.'],
-  ['pool_checks', 'Pool checks', 'Readings, closures, anything unusual with the pools or spa'],
-  ['opening_closing_checks', 'Opening and closing checks', 'Anything not done or not right'],
-  ['other_notes', 'Anything else to know', 'Visitors, deliveries, staffing, events tomorrow'],
+// The handover's sections, in the order they appear. 'maintenance_notes' sits with the
+// maintenance issue cards; 'member_experience_notes' sits with the % score.
+const SECTIONS = [
+  ['star_of_shift', 'Star of the shift', 'A team member who went above and beyond, and what they did'],
+  ['health_safety', 'Health & Safety', 'Accidents, first aid, hazards, alarms or drills. A brief note only, e.g. "Slip on poolside, no injury, incident form done". No names or medical details.'],
+  ['club_walks', 'Hourly club walks & findings', 'What you found on your walks and what you did about it'],
+  ['cleaning_standards', 'Cleaning & Club Standards', 'Areas not up to standard, cleaning missed or done, presentation'],
+  ['pools_spa', 'Pools & Spa', 'Readings, closures, temperatures, anything unusual'],
+  ['gym_groupex', 'Gym & GroupEx', 'Classes cancelled or covered, busy times, equipment out of use'],
+  ['maintenance_notes', 'Maintenance', 'Anything maintenance-related the next shift should know. Report faults below so they go on the Maintenance log.'],
+  ['deliveries', 'Deliveries', "What arrived, what's still expected, and where it's been put"],
+  ['member_experience_notes', 'Member Experience', 'Feedback, compliments, complaints (no names)'],
+  ['energy_utilities', 'Energy & Utilities', 'Meter readings, lights or heating left on, anything wasting energy'],
 ];
+// Boxes from before December 2026. Older handovers still show them.
+const LEGACY_SECTIONS = [
+  ['actions_completed', 'Done this shift'],
+  ['member_incidents', 'Member incidents'],
+  ['first_aid', 'First aid given'],
+  ['pool_checks', 'Pool checks'],
+  ['opening_closing_checks', 'Opening and closing checks'],
+  ['other_notes', 'Anything else to know'],
+];
+const SECTION = Object.fromEntries(SECTIONS.map(([k, l, h]) => [k, { label: l, hint: h }]));
 
 const londonToday = () => new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/London' }).format(new Date());
 const londonTimeNow = () => new Intl.DateTimeFormat('en-GB', { timeZone: 'Europe/London', hour: '2-digit', minute: '2-digit', hour12: false }).format(new Date());
@@ -168,7 +185,16 @@ async function detailView(el, me, id) {
 
   const needsAck = !h.is_mine && !h.acknowledged_by_me;
   const isManager = isManagerRole(me.role);
-  const filled = NEED_TO_KNOW.filter(([key]) => (h[key] || '').trim());
+  const has = (k) => Boolean((h[k] || '').toString().trim());
+  const sectionHtml = SECTIONS.filter(([k]) => has(k) || (k === 'member_experience_notes' && h.member_experience_score != null)).map(([k, label]) => {
+    if (k === 'member_experience_notes') {
+      return `<section class="ntk"><h3>${label}</h3>
+        ${h.member_experience_score != null ? `<p class="mx-score"><b>${h.member_experience_score}%</b> <span class="muted">score</span></p>` : ''}
+        ${has(k) ? `<p>${esc(h[k])}</p>` : ''}</section>`;
+    }
+    return `<section class="ntk${k === 'star_of_shift' ? ' star' : ''}"><h3>${k === 'star_of_shift' ? '★ ' : ''}${label}</h3><p>${esc(h[k])}</p></section>`;
+  }).join('');
+  const legacyHtml = LEGACY_SECTIONS.filter(([k]) => has(k)).map(([k, label]) => `<section class="ntk"><h3>${label}</h3><p>${esc(h[k])}</p></section>`).join('');
 
   el.innerHTML = `
     <div class="print-only print-head">
@@ -202,14 +228,12 @@ async function detailView(el, me, id) {
         <div class="panel"><div class="panel-body ho-body">
           ${h.on_duty ? `<section><h3>On duty</h3><p>${esc(h.on_duty)}</p></section>` : ''}
           <section><h3>Summary of the shift</h3><p>${esc(h.summary) || '<span class="muted">No summary written.</span>'}</p></section>
-          ${h.actions_completed ? `<section><h3>Done this shift</h3><p>${esc(h.actions_completed)}</p></section>` : ''}
         </div></div>
 
         <div class="panel">
-          <div class="panel-head"><h2>Need to know</h2></div>
+          <div class="panel-head"><h2>Handover</h2></div>
           <div class="panel-body ho-body">
-            ${filled.length ? filled.map(([key, label]) => `<section class="ntk"><h3>${label}</h3><p>${esc(h[key])}</p></section>`).join('')
-              : '<p class="muted">Nothing extra recorded.</p>'}
+            ${sectionHtml || legacyHtml ? sectionHtml + legacyHtml : '<p class="muted">Nothing else recorded.</p>'}
           </div>
         </div>
       </div>
@@ -311,6 +335,14 @@ async function formView(el, me, id) {
   const v = h || draft?.data || { shift_date: guess.date, shift_start: gStart, shift_end: gEnd, on_duty: me.full_name };
   const val = (k) => esc(v[k] ?? '');
   const time = (k) => esc((v[k] || '').slice(0, 5));
+  const sectionBox = (k) => `
+      <div class="panel ho-sec">
+        <div class="panel-head"><h2>${k === 'star_of_shift' ? '★ ' : ''}${SECTION[k].label}</h2></div>
+        <div class="panel-body">
+          <label for="${k}" class="sr-only">${SECTION[k].label}</label>
+          <textarea id="${k}" rows="2" placeholder="${esc(SECTION[k].hint)}">${val(k)}</textarea>
+        </div>
+      </div>`;
 
   el.innerHTML = `
     <p class="crumb"><a href="${id ? `#/handovers/${id}` : '#/handovers'}">${id ? 'Back to handover' : 'Handovers'}</a></p>
@@ -332,29 +364,39 @@ async function formView(el, me, id) {
         <input id="on_duty" value="${val('on_duty')}" placeholder="e.g. Fin M (DM), Josh S, Alice P">
         <label for="summary">Summary of the shift</label>
         <textarea id="summary" required rows="5" placeholder="How did it go? What should the next person know first?">${val('summary')}</textarea>
-        <label for="actions_completed">Done this shift</label>
-        <textarea id="actions_completed" rows="3" placeholder="Jobs finished, problems sorted">${val('actions_completed')}</textarea>
       </div></div>
 
-      <div class="panel">
-        <div class="panel-head"><h2>Need to know</h2><span class="muted">Leave blank if nothing to report</span></div>
-        <div class="panel-body">
-          ${sensitiveNotice()}
-          ${NEED_TO_KNOW.map(([key, label, hint]) => `
-            <label for="${key}">${label}</label>
-            <textarea id="${key}" rows="2" placeholder="${esc(hint)}">${val(key)}</textarea>`).join('')}
-        </div>
-      </div>
+      ${sensitiveNotice()}
+      ${['star_of_shift', 'health_safety', 'club_walks', 'cleaning_standards', 'pools_spa', 'gym_groupex'].map((k) => sectionBox(k)).join('')}
 
-      <div class="panel">
-        <div class="panel-head"><h2>Maintenance issues</h2><span class="muted">Anything broken or not working</span></div>
+      <div class="panel ho-sec">
+        <div class="panel-head"><h2>${SECTION.maintenance_notes.label}</h2></div>
         <div class="panel-body">
+          <label for="maintenance_notes">Notes for the handover</label>
+          <textarea id="maintenance_notes" rows="2" placeholder="${esc(SECTION.maintenance_notes.hint)}">${val('maintenance_notes')}</textarea>
+          <h3 class="ho-sub">Report maintenance issues</h3>
           ${id ? `<p class="muted" style="margin:0">To report a new fault, use <a href="#/maintenance/new">Report an issue</a>.</p>` : `
           <p class="muted" style="margin-top:0">When you save, each one goes on the Maintenance log and is emailed to the maintenance team. Tick Flag for anything that needs attention straight away.</p>
           <div id="newIssues"></div>
           <button class="btn secondary small" type="button" id="addIssue">Add a maintenance issue</button>`}
         </div>
       </div>
+
+      ${sectionBox('deliveries')}
+
+      <div class="panel ho-sec">
+        <div class="panel-head"><h2>${SECTION.member_experience_notes.label}</h2></div>
+        <div class="panel-body">
+          <div class="mx-row">
+            <div><label for="member_experience_score">Score</label>
+              <div class="pct-input"><input id="member_experience_score" type="number" inputmode="numeric" min="0" max="100" step="1" value="${val('member_experience_score')}" placeholder="0–100"><span aria-hidden="true">%</span></div></div>
+            <div><label for="member_experience_notes">Notes</label>
+              <textarea id="member_experience_notes" rows="2" placeholder="${esc(SECTION.member_experience_notes.hint)}">${val('member_experience_notes')}</textarea></div>
+          </div>
+        </div>
+      </div>
+
+      ${sectionBox('energy_utilities')}
 
       <div class="panel">
         <div class="panel-head"><h2>${id ? 'Add outstanding actions' : 'Outstanding actions'}</h2></div>
@@ -449,7 +491,7 @@ async function formView(el, me, id) {
     };
   });
 
-  const fields = ['shift_date', 'shift_start', 'shift_end', 'on_duty', 'summary', 'actions_completed', ...NEED_TO_KNOW.map(([k]) => k)];
+  const fields = ['shift_date', 'shift_start', 'shift_end', 'on_duty', 'summary', ...SECTIONS.map(([k]) => k), 'member_experience_score'];
   const collect = () => ({
     data: Object.fromEntries(fields.map((f) => [f, el.querySelector('#' + f).value])),
     actions: [...rows.querySelectorAll('.action-row')].map((r) => ({

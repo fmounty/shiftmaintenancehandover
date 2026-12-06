@@ -1,10 +1,17 @@
 // "Start my shift": one guided pass through everything the incoming manager needs.
 
-import { rpc } from './supabase.js?v=35';
-import { esc, toast, friendlyError, ukDate, ukTime, ukDateTime, AREA_LABELS, PRIORITY_LABELS, priorityBadge } from './utils.js?v=35';
+import { rpc } from './supabase.js?v=36';
+import { esc, toast, friendlyError, ukDate, ukTime, ukDateTime, AREA_LABELS, PRIORITY_LABELS, priorityBadge } from './utils.js?v=36';
 
-const NTK = [['member_incidents', 'Member incidents'], ['first_aid', 'First aid given'], ['pool_checks', 'Pool checks'],
-  ['opening_closing_checks', 'Opening and closing checks'], ['other_notes', 'Anything else']];
+// Handover sections shown in the briefing, in handover order (older boxes after).
+const NTK = [
+  ['star_of_shift', '★ Star of the shift'], ['health_safety', 'Health & Safety'], ['club_walks', 'Hourly club walks & findings'],
+  ['cleaning_standards', 'Cleaning & Club Standards'], ['pools_spa', 'Pools & Spa'], ['gym_groupex', 'Gym & GroupEx'],
+  ['maintenance_notes', 'Maintenance'], ['deliveries', 'Deliveries'], ['member_experience_notes', 'Member Experience'],
+  ['energy_utilities', 'Energy & Utilities'],
+  ['member_incidents', 'Member incidents'], ['first_aid', 'First aid given'], ['pool_checks', 'Pool checks'],
+  ['opening_closing_checks', 'Opening and closing checks'], ['other_notes', 'Anything else'],
+];
 
 export async function viewBriefing(el, rest, me) {
   el.innerHTML = '<div class="brief-loading"><div class="lane-rope"></div><p>Getting your shift ready…</p></div>';
@@ -107,6 +114,7 @@ function handoverStep(h, me) {
     <div class="panel"><div class="panel-body ho-body">
       <p class="muted" style="margin-bottom:.8rem">From ${esc(h.author_name)}, ${ukDate(h.shift_date)}${h.shift_start ? `, ${ukTime(h.shift_start)}–${ukTime(h.shift_end)}` : ''}</p>
       <section><h3>Summary</h3><p>${esc(h.summary) || '<span class="muted">No summary.</span>'}</p></section>
+      ${h.member_experience_score != null ? `<section class="ntk"><h3>Member experience score</h3><p class="mx-score"><b>${h.member_experience_score}%</b></p></section>` : ''}
       ${notes.map(([k, l]) => `<section class="ntk"><h3>${l}</h3><p>${esc(h[k])}</p></section>`).join('')}
     </div></div>
     <div class="row">

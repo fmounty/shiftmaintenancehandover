@@ -1,8 +1,8 @@
 // Monthly report for the GM: one page per month, compared with the month before.
 // Prints to A4 or saves as a PDF from the browser's print dialog.
 
-import { rpc } from './supabase.js?v=35';
-import { esc, friendlyError, ukDate, ukDateTime, AREA_LABELS, PRIORITY_LABELS } from './utils.js?v=35';
+import { rpc } from './supabase.js?v=36';
+import { esc, friendlyError, ukDate, ukDateTime, AREA_LABELS, PRIORITY_LABELS } from './utils.js?v=36';
 
 const monthName = (iso) => new Date(`${iso.slice(0, 7)}-15T12:00:00Z`).toLocaleDateString('en-GB', { month: 'long', year: 'numeric', timeZone: 'UTC' });
 const shortMonth = (iso) => new Date(`${iso.slice(0, 7)}-15T12:00:00Z`).toLocaleDateString('en-GB', { month: 'long', timeZone: 'UTC' });
@@ -116,8 +116,9 @@ export async function viewReport(el, rest, me) {
           <dl class="rep-facts">
             <div><dt>Written</dt><dd>${s.handovers} <span class="muted">(${prevLabel}: ${p.handovers})</span></dd></div>
             <div><dt>Read by the next shift</dt><dd>${pct(s.handovers_read, s.handovers)}</dd></div>
-            <div><dt>Member incidents noted</dt><dd>${s.incidents}</dd></div>
-            <div><dt>First aid given</dt><dd>${s.first_aid}</dd></div>
+            ${s.mx_count ? `<div><dt>Average member experience score</dt><dd>${s.mx_avg}%${p.mx_count ? ` <span class="muted">(${prevLabel}: ${p.mx_avg}%)</span>` : ''}</dd></div>` : ''}
+            <div><dt>Health & safety notes</dt><dd>${s.incidents}</dd></div>
+            ${s.first_aid ? `<div><dt>First aid given (older form)</dt><dd>${s.first_aid}</dd></div>` : ''}
             <div><dt>Follow-up actions</dt><dd>${s.actions_new} added, ${s.actions_done} done</dd></div>
           </dl>
           ${r.handover_authors.length ? `<p class="muted rep-authors">Written by ${r.handover_authors.map((a) => `${esc(a.name)} (${a.count})`).join(', ')}.</p>` : ''}`)}
@@ -130,17 +131,19 @@ export async function viewReport(el, rest, me) {
           </dl>`)}
       </div>
 
-      ${section('Member incidents and first aid', r.incidents.length ? `
+      ${section('Health & safety', r.incidents.length ? (() => {
+        const anyFirstAid = r.incidents.some((h) => h.first_aid);
+        return `
         <div class="table-wrap"><table class="rep-table rep-incidents">
-          <thead><tr><th scope="col">Date</th><th scope="col">What happened</th><th scope="col">First aid</th><th scope="col">Written by</th></tr></thead>
+          <thead><tr><th scope="col">Date</th><th scope="col">What was noted</th>${anyFirstAid ? '<th scope="col">First aid</th>' : ''}<th scope="col">Written by</th></tr></thead>
           <tbody>${r.incidents.map((h) => `<tr>
             <td data-label="Date"><a href="#/handovers/${h.id}">${ukDate(h.shift_date)}</a></td>
-            <td data-label="What happened">${esc(h.incident) || '<span class="muted">–</span>'}</td>
-            <td data-label="First aid">${esc(h.first_aid) || '<span class="muted">–</span>'}</td>
+            <td data-label="What was noted">${esc(h.incident) || '<span class="muted">–</span>'}</td>
+            ${anyFirstAid ? `<td data-label="First aid">${esc(h.first_aid) || '<span class="muted">–</span>'}</td>` : ''}
             <td data-label="Written by">${esc(h.author)}</td></tr>`).join('')}</tbody>
         </table></div>
-        <p class="muted rep-note">Taken from handovers. Contains member information: keep printed copies secure.</p>`
-        : none('No member incidents or first aid were recorded in handovers.'), 'rep-break')}
+        <p class="muted rep-note">Taken from the Health & Safety section of handovers. Keep printed copies secure.</p>`;
+      })() : none('Nothing was recorded under Health & Safety in handovers.'), 'rep-break')}
 
       <footer class="rep-foot muted">Produced by ${esc(r.generated_by)} on ${ukDateTime(r.generated_at)} from Management Hub.</footer>
     </article>`;

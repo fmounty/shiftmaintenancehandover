@@ -97,7 +97,8 @@ Deno.serve(async (req) => {
         <div style="font-size:13px;color:#55707f">${esc(h.author)}, ${ukDate(h.shift_date)}${h.shift_start ? `, ${String(h.shift_start).slice(0, 5)}–${String(h.shift_end ?? "").slice(0, 5)}` : ""}</div>
         <div style="margin:4px 0">${esc(h.summary) || "<em>No summary written.</em>"}</div>
         <div style="font-size:13px;color:#55707f">${[
-          h.incidents ? "<b style=\"color:#c27a12\">Member incident noted</b>" : "",
+          h.mx_score != null ? `Member experience <b>${h.mx_score}%</b>` : "",
+          h.incidents ? "<b style=\"color:#c27a12\">Health & safety noted</b>" : "",
           h.first_aid ? "<b style=\"color:#c27a12\">First aid given</b>" : "",
           h.open_actions ? plural(h.open_actions, "open action") : "",
           `read by ${plural(h.acks, "person", "people")}`,

@@ -1,7 +1,7 @@
 // Step 4 – history and search across handovers and maintenance, plus an activity log for managers.
 
-import { rpc } from './supabase.js?v=35';
-import { esc, friendlyError, ukDate, ukTime, ukDateTime, AREA_LABELS, STATUS_LABELS, PRIORITY_LABELS, priorityBadge, isManagerRole } from './utils.js?v=35';
+import { rpc } from './supabase.js?v=36';
+import { esc, friendlyError, ukDate, ukTime, ukDateTime, AREA_LABELS, STATUS_LABELS, PRIORITY_LABELS, priorityBadge, isManagerRole } from './utils.js?v=36';
 
 const TABS = [['handovers', 'Handovers'], ['maintenance', 'Maintenance'], ['activity', 'Activity']];
 
@@ -22,6 +22,9 @@ const FIELD_NAMES = {
   shift_date: 'date', shift_start: 'start time', shift_end: 'end time', on_duty: 'who was on duty',
   actions_completed: 'done this shift', member_incidents: 'member incidents', first_aid: 'first aid',
   pool_checks: 'pool checks', opening_closing_checks: 'opening and closing checks', other_notes: 'other notes',
+  star_of_shift: 'star of the shift', health_safety: 'health & safety', club_walks: 'club walks', cleaning_standards: 'cleaning & standards',
+  pools_spa: 'pools & spa', gym_groupex: 'gym & groupex', maintenance_notes: 'maintenance notes', deliveries: 'deliveries',
+  member_experience_score: 'member experience score', member_experience_notes: 'member experience', energy_utilities: 'energy & utilities',
   completed_by: 'completed', completed_at: 'completed', resolved_at: 'resolved', flagged_by: 'flag', flagged_at: 'flag',
   job_title: 'job title', name: 'name',
 };
