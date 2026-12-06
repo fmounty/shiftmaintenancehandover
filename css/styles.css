@@ -1150,3 +1150,19 @@ body.net-shown main { padding-bottom: 7rem; }
 :root[data-theme="dark"] .key-mini li.overdue small { color: #ff8a8e; }
 .keys-panel.has-overdue { border-color: var(--rope); }
 .key-hist td { vertical-align: top; }
+
+/* ---------- Sensitive information notices ---------- */
+.data-notice {
+  display: flex; gap: .75rem; align-items: flex-start; margin: 0 0 1.1rem; padding: .8rem 1rem;
+  border-radius: var(--r-sm); background: #fff6e5; border: 1px solid #f0d9a8; color: #5a4210; font-size: .93rem; line-height: 1.45;
+}
+.data-notice b { color: #3d2c06; }
+.data-notice-icon {
+  flex: none; display: grid; place-items: center; width: 1.5rem; height: 1.5rem; margin-top: .05rem; border-radius: 50%;
+  background: var(--amber); color: #fff; font-weight: 800; font-size: .9rem;
+}
+:root[data-theme="dark"] .data-notice { background: #2e2512; border-color: #5a4518; color: #e9d3a4; }
+:root[data-theme="dark"] .data-notice b { color: #fbe7bd; }
+.field-hint { margin: -.15rem 0 .4rem; font-size: .88rem; color: var(--muted); }
+.auth-note { margin: 1rem 0 0; font-size: .85rem; color: var(--muted); line-height: 1.45; text-align: center; }
+@media print { .data-notice { display: none; } }

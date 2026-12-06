@@ -89,3 +89,16 @@ export function friendlyError(error) {
   if (/Failed to fetch|NetworkError/i.test(msg)) return "Can't reach the server. Check your connection.";
   return msg;
 }
+
+// Shown wherever people write free text. The app is for maintenance updates and
+// need-to-know shift information, not for personal or sensitive records.
+export const SENSITIVE_NOTE_SHORT = 'Keep it to maintenance and need-to-know shift information. Don\'t record names, medical details or other personal information about members or staff.';
+export function sensitiveNotice(extra = '') {
+  return `<aside class="data-notice" role="note">
+    <span class="data-notice-icon" aria-hidden="true">!</span>
+    <div><b>Don't record sensitive information here.</b> This app is for maintenance updates and need-to-know information between shifts.
+      Leave out names, medical details, and anything about safeguarding, complaints against people, or HR matters.
+      Report those through the club's proper process (accident and incident forms, safeguarding procedure, or your line manager)
+      and, if useful, just note here that it's been reported and its reference number.${extra}</div>
+  </aside>`;
+}

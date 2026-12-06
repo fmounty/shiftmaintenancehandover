@@ -1,9 +1,9 @@
 // Step 3 – maintenance log: report, track Open → In Progress → Resolved, comment, flag (emails managers).
 
-import { rpc, notifyFlaggedIssue } from './supabase.js?v=30';
-import { queueIssue, isOfflineError, newRef } from './outbox.js?v=30';
-import { photoPicker, uploadPhoto, preparePhoto, openViewer, thumbsHtml, MAX_PHOTOS } from './photos.js?v=30';
-import { esc, toast, friendlyError, ukDate, ukDateTime, AREA_LABELS, PRIORITY_LABELS, STATUS_LABELS, priorityBadge } from './utils.js?v=30';
+import { rpc, notifyFlaggedIssue } from './supabase.js?v=31';
+import { queueIssue, isOfflineError, newRef } from './outbox.js?v=31';
+import { photoPicker, uploadPhoto, preparePhoto, openViewer, thumbsHtml, MAX_PHOTOS } from './photos.js?v=31';
+import { esc, toast, friendlyError, ukDate, ukDateTime, AREA_LABELS, PRIORITY_LABELS, STATUS_LABELS, priorityBadge, SENSITIVE_NOTE_SHORT } from './utils.js?v=31';
 
 const FILTERS = [['open', 'Open'], ['flagged', 'Flagged'], ['resolved', 'Resolved'], ['all', 'All']];
 const STEPS = ['open', 'in_progress', 'resolved'];
@@ -305,6 +305,7 @@ async function formView(el, me, id) {
         <label for="title">What's wrong?</label>
         <input id="title" required maxlength="140" value="${esc(v.title || '')}" placeholder="e.g. Belt slipping when running fast">
         <label for="description">More detail <span class="muted">(optional)</span></label>
+        <p class="field-hint">${esc(SENSITIVE_NOTE_SHORT)}</p>
         <textarea id="description" rows="4" placeholder="When it started, whether it's taped off or out of use, anything already tried">${esc(v.description || '')}</textarea>
         <fieldset class="seg">
           <legend>How urgent?</legend>

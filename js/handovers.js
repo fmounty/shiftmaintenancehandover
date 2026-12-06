@@ -1,12 +1,12 @@
 // Step 2 – shift handovers: list, write/edit, read and acknowledge, open actions.
 
-import { rpc } from './supabase.js?v=30';
-import { queueHandover, isOfflineError, newRef } from './outbox.js?v=30';
-import { esc, toast, friendlyError, ukDate, ukTime, ukDateTime, PRIORITY_LABELS, priorityBadge, isManagerRole } from './utils.js?v=30';
+import { rpc } from './supabase.js?v=31';
+import { queueHandover, isOfflineError, newRef } from './outbox.js?v=31';
+import { esc, toast, friendlyError, ukDate, ukTime, ukDateTime, PRIORITY_LABELS, priorityBadge, isManagerRole, sensitiveNotice } from './utils.js?v=31';
 
 const NEED_TO_KNOW = [
-  ['member_incidents', 'Member incidents', 'Complaints, accidents, behaviour, anything involving a member'],
-  ['first_aid', 'First aid given', 'Who, what happened, treatment given, whether a form was completed'],
+  ['member_incidents', 'Member incidents', 'A brief note only, e.g. "Slip on poolside, no injury, incident form done (ref 1234)". No names or personal details.'],
+  ['first_aid', 'First aid given', 'A brief note only, e.g. "Minor cut treated in gym, accident form done (ref 1235)". No names or medical details.'],
   ['pool_checks', 'Pool checks', 'Readings, closures, anything unusual with the pools or spa'],
   ['opening_closing_checks', 'Opening and closing checks', 'Anything not done or not right'],
   ['other_notes', 'Anything else to know', 'Visitors, deliveries, staffing, events tomorrow'],
@@ -299,6 +299,7 @@ async function formView(el, me, id) {
       <div class="panel">
         <div class="panel-head"><h2>Need to know</h2><span class="muted">Leave blank if nothing to report</span></div>
         <div class="panel-body">
+          ${sensitiveNotice()}
           ${NEED_TO_KNOW.map(([key, label, hint]) => `
             <label for="${key}">${label}</label>
             <textarea id="${key}" rows="2" placeholder="${esc(hint)}">${val(key)}</textarea>`).join('')}

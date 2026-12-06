@@ -1,7 +1,7 @@
 // Notice board: managers post notices, everyone confirms they've read them.
 
-import { rpc } from './supabase.js?v=30';
-import { esc, toast, friendlyError, ukDate, ukDateTime, isManagerRole } from './utils.js?v=30';
+import { rpc } from './supabase.js?v=31';
+import { esc, toast, friendlyError, ukDate, ukDateTime, isManagerRole, SENSITIVE_NOTE_SHORT } from './utils.js?v=31';
 
 const isManager = (me) => isManagerRole(me.role);
 const londonToday = () => new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/London' }).format(new Date());
@@ -111,6 +111,7 @@ async function formView(el, me, id) {
         <label for="title" style="margin-top:0">Headline</label>
         <input id="title" required maxlength="140" value="${esc(n.title)}" placeholder="e.g. Pool closed Sunday 09:00–12:00 for swim gala">
         <label for="body">Details <span class="muted">(optional)</span></label>
+        <p class="field-hint">${esc(SENSITIVE_NOTE_SHORT)}</p>
         <textarea id="body" rows="5" maxlength="5000" placeholder="What staff need to know or do">${esc(n.body)}</textarea>
         <label for="expires">Show until <span class="muted">(optional)</span></label>
         <input id="expires" type="date" min="${londonToday()}" value="${esc(n.expires_on || '')}" style="max-width:14rem">

@@ -2,23 +2,23 @@
 // Step 1: username + password logins, roles, app layout, team admin and email recipients.
 // Handovers, maintenance and the dashboard are filled in by later steps.
 
-import { rpc, getToken, setToken, isConfigured, callFunction } from './supabase.js?v=30';
-import { APP_NAME, SITE_NAME } from './config.js?v=30';
-import { viewHandovers } from './handovers.js?v=30';
-import { viewMaintenance } from './maintenance.js?v=30';
-import { viewNotices, noticeCard, bindNoticeCards } from './notices.js?v=30';
-import { viewBriefing } from './briefing.js?v=30';
-import { viewInsights } from './insights.js?v=30';
-import { viewPlanned, plannedPanelHtml, bindJobCards } from './planned.js?v=30';
-import { initSearch, openSearch, shortcutLabel } from './search.js?v=30';
-import { viewHistory } from './history.js?v=30';
-import { getThemePref, setThemePref } from './theme.js?v=30';
-import { initOffline } from './offline.js?v=30';
-import { viewReport } from './report.js?v=30';
-import { viewKeys, keysPanelHtml } from './keys.js?v=30';
-import { setOutboxUser, flushOutbox, outbox } from './outbox.js?v=30';
-import { accountPushCard, adminPushCard } from './push.js?v=30';
-import { esc, toast, friendlyError, ukDate, ukTime, ukDateTime, ROLE_LABELS, AREA_LABELS, PRIORITY_LABELS, isManagerRole, isAdminRole } from './utils.js?v=30';
+import { rpc, getToken, setToken, isConfigured, callFunction } from './supabase.js?v=31';
+import { APP_NAME, SITE_NAME } from './config.js?v=31';
+import { viewHandovers } from './handovers.js?v=31';
+import { viewMaintenance } from './maintenance.js?v=31';
+import { viewNotices, noticeCard, bindNoticeCards } from './notices.js?v=31';
+import { viewBriefing } from './briefing.js?v=31';
+import { viewInsights } from './insights.js?v=31';
+import { viewPlanned, plannedPanelHtml, bindJobCards } from './planned.js?v=31';
+import { initSearch, openSearch, shortcutLabel } from './search.js?v=31';
+import { viewHistory } from './history.js?v=31';
+import { getThemePref, setThemePref } from './theme.js?v=31';
+import { initOffline } from './offline.js?v=31';
+import { viewReport } from './report.js?v=31';
+import { viewKeys, keysPanelHtml } from './keys.js?v=31';
+import { setOutboxUser, flushOutbox, outbox } from './outbox.js?v=31';
+import { accountPushCard, adminPushCard } from './push.js?v=31';
+import { esc, toast, friendlyError, ukDate, ukTime, ukDateTime, ROLE_LABELS, AREA_LABELS, PRIORITY_LABELS, isManagerRole, isAdminRole } from './utils.js?v=31';
 
 const app = document.getElementById('app');
 const state = { me: null, pulse: null, pulseTimer: null };
@@ -274,6 +274,7 @@ async function renderSignIn() {
       <div id="msg"></div>
       <p><button class="btn block" type="submit">Sign in</button></p>
     </form>
+    <p class="auth-note">For maintenance updates and need-to-know shift information only. Don't record sensitive or personal information: report it through the club's proper process.</p>
     <p class="foot">Forgotten your password or need an account? Ask an admin.</p>`);
 
   document.getElementById('username').focus();
