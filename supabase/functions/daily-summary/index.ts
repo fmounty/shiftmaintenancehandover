@@ -116,11 +116,11 @@ Deno.serve(async (req) => {
       </div>`).join("") : none("No handovers were written in the last 24 hours.");
 
     const issueLine = (i: any, extra = "") =>
-      `${i.flagged ? '<b style="color:#e5484d">Flagged:</b> ' : ""}${a(`/maintenance/${i.id}`, esc(i.title))} <span style="color:#55707f">(${AREA[i.area] ?? i.area}${i.priority ? `, ${PRI[i.priority]}` : ""}${extra})</span>`;
+      `${i.flagged ? '<b style="color:#e5484d">⚑</b> ' : ""}${a(`/maintenance/${i.id}`, esc(i.title))} <span style="color:#55707f">(${AREA[i.area] ?? i.area}${i.priority ? `, ${PRI[i.priority]}` : ""}${extra})</span>`;
 
     const attention = d.attention.length
       ? list(d.attention.map((i: any) => issueLine(i, i.days_open ? `, open ${plural(i.days_open, "day")}` : ", reported today")))
-      : none("Nothing flagged, urgent or high priority.");
+      : none("Nothing flagged, urgent or high priority. ✓");
 
     const reported = d.reported.length ? list(d.reported.map((i: any) => issueLine(i, `, by ${esc(i.by)}`))) : none("No new issues reported.");
     const resolved = d.resolved.length

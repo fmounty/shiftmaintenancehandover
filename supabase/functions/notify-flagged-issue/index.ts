@@ -94,8 +94,7 @@ Deno.serve(async (req) => {
     const flagged = Boolean(issue.flagged);
     const pri = String(issue.priority ?? "");
     const priLabel = pri.charAt(0).toUpperCase() + pri.slice(1);
-    // Plain subject: no symbols or capitals, which junk filters dislike.
-    const subject = `${flagged ? "Flagged maintenance issue" : "New maintenance issue"}: ${issue.title} (${area}, ${priLabel})`;
+    const subject = `${flagged ? "⚑ Flagged maintenance issue" : "New maintenance issue"}: ${issue.title} (${area}, ${priLabel})`;
 
     const row = (label: string, value: string) =>
       `<tr><td style="padding:6px 14px 6px 0;color:#55707f;vertical-align:top;white-space:nowrap"><strong>${label}</strong></td><td style="padding:6px 0">${value}</td></tr>`;
