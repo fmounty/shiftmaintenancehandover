@@ -1,8 +1,8 @@
 // Monthly report for the GM: one page per month, compared with the month before.
 // Prints to A4 or saves as a PDF from the browser's print dialog.
 
-import { rpc } from './supabase.js?v=47';
-import { esc, friendlyError, ukDate, ukDateTime, AREA_LABELS, PRIORITY_LABELS } from './utils.js?v=47';
+import { rpc } from './supabase.js?v=48';
+import { esc, friendlyError, ukDate, ukDateTime, AREA_LABELS, PRIORITY_LABELS } from './utils.js?v=48';
 
 const monthName = (iso) => new Date(`${iso.slice(0, 7)}-15T12:00:00Z`).toLocaleDateString('en-GB', { month: 'long', year: 'numeric', timeZone: 'UTC' });
 const shortMonth = (iso) => new Date(`${iso.slice(0, 7)}-15T12:00:00Z`).toLocaleDateString('en-GB', { month: 'long', timeZone: 'UTC' });

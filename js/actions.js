@@ -4,9 +4,9 @@
 // sees it on their dashboard and in the menu badge, and gets a phone alert if they've
 // turned those on.
 
-import { rpc } from './supabase.js?v=47';
-import { newRef } from './outbox.js?v=47';
-import { esc, toast, friendlyError, ukDate, ukDateTime, PRIORITY_LABELS, priorityBadge, isManagerRole } from './utils.js?v=47';
+import { rpc } from './supabase.js?v=48';
+import { newRef } from './outbox.js?v=48';
+import { esc, toast, friendlyError, ukDate, ukDateTime, PRIORITY_LABELS, priorityBadge, isManagerRole } from './utils.js?v=48';
 
 const plural = (n, one, many = one + 's') => `${n} ${n === 1 ? one : many}`;
 const londonToday = () => new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/London' }).format(new Date());

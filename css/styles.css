@@ -602,7 +602,10 @@ table.list select { min-height: 2.4rem; padding-top: .35rem; padding-bottom: .35
     padding-left: calc(.9rem + env(safe-area-inset-left));
     padding-right: calc(.9rem + env(safe-area-inset-right));
   }
-  .sidenav { top: calc(56px + env(safe-area-inset-top)); padding-bottom: calc(1.25rem + env(safe-area-inset-bottom)); }
+  .sidenav { top: var(--topbar-h, calc(56px + env(safe-area-inset-top))); padding-bottom: calc(1.25rem + env(safe-area-inset-bottom)); overflow-y: auto; }
+  .nav-scrim { position: fixed; inset: var(--topbar-h, 56px) 0 0 0; z-index: 8; background: rgba(8, 20, 28, .45); }
+  .nav-scrim[hidden] { display: none; }
+  body.menu-open { overflow: hidden; }
   main { padding-left: calc(1rem + env(safe-area-inset-left)); padding-right: calc(1rem + env(safe-area-inset-right)); padding-bottom: calc(1rem + env(safe-area-inset-bottom)); }
 }
 
@@ -1262,3 +1265,12 @@ body.net-shown main { padding-bottom: 7rem; }
 #actTabs a { white-space: nowrap; flex: none; }
 .act-edit-row .e-pri { min-width: 7.6rem; }
 @media (max-width: 640px) { #actTabs a { padding: .6rem .7rem; } }
+
+/* Home-screen app: a little extra room under the status bar, which iPhone blurs */
+@media (display-mode: standalone) and (max-width: 760px) {
+  .topbar { padding-top: calc(.6rem + env(safe-area-inset-top) + 10px); }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .nav-scrim:not([hidden]) { animation: scrim-in .2s ease; }
+  @keyframes scrim-in { from { opacity: 0; } to { opacity: 1; } }
+}

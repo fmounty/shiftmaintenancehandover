@@ -2,24 +2,24 @@
 // Step 1: username + password logins, roles, app layout, team admin and email recipients.
 // Handovers, maintenance and the dashboard are filled in by later steps.
 
-import { rpc, getToken, setToken, isConfigured, callFunction } from './supabase.js?v=47';
-import { APP_NAME, SITE_NAME } from './config.js?v=47';
-import { viewHandovers } from './handovers.js?v=47';
-import { viewMaintenance } from './maintenance.js?v=47';
-import { viewNotices, noticeCard, bindNoticeCards } from './notices.js?v=47';
-import { viewBriefing } from './briefing.js?v=47';
-import { viewInsights } from './insights.js?v=47';
-import { viewPlanned, plannedPanelHtml, bindJobCards } from './planned.js?v=47';
-import { initSearch, openSearch, shortcutLabel } from './search.js?v=47';
-import { viewHistory } from './history.js?v=47';
-import { getThemePref, setThemePref } from './theme.js?v=47';
-import { initOffline } from './offline.js?v=47';
-import { viewReport } from './report.js?v=47';
-import { viewKeys, keysPanelHtml } from './keys.js?v=47';
-import { viewActions } from './actions.js?v=47';
-import { setOutboxUser, flushOutbox, outbox } from './outbox.js?v=47';
-import { accountPushCard, adminPushCard } from './push.js?v=47';
-import { esc, toast, friendlyError, ukDate, ukTime, ukDateTime, ROLE_LABELS, AREA_LABELS, PRIORITY_LABELS, isManagerRole, isAdminRole } from './utils.js?v=47';
+import { rpc, getToken, setToken, isConfigured, callFunction } from './supabase.js?v=48';
+import { APP_NAME, SITE_NAME } from './config.js?v=48';
+import { viewHandovers } from './handovers.js?v=48';
+import { viewMaintenance } from './maintenance.js?v=48';
+import { viewNotices, noticeCard, bindNoticeCards } from './notices.js?v=48';
+import { viewBriefing } from './briefing.js?v=48';
+import { viewInsights } from './insights.js?v=48';
+import { viewPlanned, plannedPanelHtml, bindJobCards } from './planned.js?v=48';
+import { initSearch, openSearch, shortcutLabel } from './search.js?v=48';
+import { viewHistory } from './history.js?v=48';
+import { getThemePref, setThemePref } from './theme.js?v=48';
+import { initOffline } from './offline.js?v=48';
+import { viewReport } from './report.js?v=48';
+import { viewKeys, keysPanelHtml } from './keys.js?v=48';
+import { viewActions } from './actions.js?v=48';
+import { setOutboxUser, flushOutbox, outbox } from './outbox.js?v=48';
+import { accountPushCard, adminPushCard } from './push.js?v=48';
+import { esc, toast, friendlyError, ukDate, ukTime, ukDateTime, ROLE_LABELS, AREA_LABELS, PRIORITY_LABELS, isManagerRole, isAdminRole } from './utils.js?v=48';
 
 const app = document.getElementById('app');
 const state = { me: null, pulse: null, pulseTimer: null };
@@ -238,13 +238,14 @@ function shell(path) {
   const link = (href, label, badge = '') => `<a href="#${href}" class="${path === href ? 'active' : ''}" ${path === href ? 'aria-current="page"' : ''}>${label}${badge ? `<span class="nav-badge" data-badge="${badge}" hidden></span>` : ''}</a>`;
   return `
     <header class="topbar">
-      <button class="menu-btn" id="menuBtn" aria-label="Menu">☰</button>
+      <button class="menu-btn" id="menuBtn" aria-label="Menu" aria-expanded="false" aria-controls="sidenav">☰</button>
       <a class="brand" href="#/">${esc(APP_NAME)} <span>${esc(SITE_NAME)}</span></a>
       <button class="search-btn" id="searchBtn" type="button" aria-label="Search"><span aria-hidden="true">⌕</span><span class="sb-text">Search</span><kbd>${shortcutLabel}</kbd></button>
       <span class="who">${esc(state.me.full_name || state.me.username)}, ${ROLE_LABELS[state.me.role] || ''}</span>
       <button class="btn small secondary" id="signOut">Sign out</button>
     </header>
     <div class="shell">
+      <div class="nav-scrim" id="navScrim" hidden></div>
       <nav class="sidenav" id="sidenav">
         ${link('/', 'Dashboard')}
         ${link('/handovers', 'Handovers', 'handovers')}
@@ -267,8 +268,23 @@ function bindShell() {
   document.getElementById('signOut').onclick = signOut;
   document.getElementById('searchBtn').onclick = () => openSearch(state.me);
   const nav = document.getElementById('sidenav');
-  document.getElementById('menuBtn').onclick = () => nav.classList.toggle('open');
-  nav.querySelectorAll('a').forEach((a) => a.addEventListener('click', () => nav.classList.remove('open')));
+  const scrim = document.getElementById('navScrim');
+  const menuBtn = document.getElementById('menuBtn');
+  const setMenu = (open) => {
+    nav.classList.toggle('open', open);
+    scrim.hidden = !open;
+    menuBtn.setAttribute('aria-expanded', String(open));
+    document.body.classList.toggle('menu-open', open);
+  };
+  menuBtn.onclick = () => setMenu(!nav.classList.contains('open'));
+  scrim.onclick = () => setMenu(false); // tapping beside the menu closes it
+  nav.querySelectorAll('a').forEach((a) => a.addEventListener('click', () => setMenu(false)));
+  document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && nav.classList.contains('open')) setMenu(false); });
+  // Keep the menu lined up under the top bar, whatever its height on this phone.
+  const topbar = document.querySelector('.topbar');
+  const syncTop = () => document.documentElement.style.setProperty('--topbar-h', `${topbar.offsetHeight}px`);
+  syncTop();
+  if (!window.__topbarObserved) { window.__topbarObserved = true; window.addEventListener('resize', () => { const t = document.querySelector('.topbar'); if (t) document.documentElement.style.setProperty('--topbar-h', `${t.offsetHeight}px`); }); }
 }
 
 // ---------------------------------------------------------------- Sign-in screens
