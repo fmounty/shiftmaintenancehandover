@@ -1,9 +1,9 @@
 // Step 3 – maintenance log: report, track Open → In Progress → Resolved, comment, flag (emails managers).
 
-import { rpc, notifyFlaggedIssue } from './supabase.js?v=45';
-import { queueIssue, isOfflineError, newRef } from './outbox.js?v=45';
-import { photoPicker, uploadPhoto, preparePhoto, openViewer, thumbsHtml, MAX_PHOTOS } from './photos.js?v=45';
-import { esc, toast, friendlyError, ukDate, ukDateTime, AREA_LABELS, PRIORITY_LABELS, STATUS_LABELS, priorityBadge, SENSITIVE_NOTE_SHORT } from './utils.js?v=45';
+import { rpc, notifyFlaggedIssue } from './supabase.js?v=46';
+import { queueIssue, isOfflineError, newRef } from './outbox.js?v=46';
+import { photoPicker, uploadPhoto, preparePhoto, openViewer, thumbsHtml, MAX_PHOTOS } from './photos.js?v=46';
+import { esc, toast, friendlyError, ukDate, ukDateTime, AREA_LABELS, PRIORITY_LABELS, STATUS_LABELS, priorityBadge, SENSITIVE_NOTE_SHORT } from './utils.js?v=46';
 
 const FILTERS = [['open', 'Open'], ['flagged', 'Flagged'], ['resolved', 'Resolved'], ['all', 'All']];
 const STEPS = ['open', 'in_progress', 'resolved'];

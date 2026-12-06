@@ -811,17 +811,6 @@ table.list select { min-height: 2.4rem; padding-top: .35rem; padding-bottom: .35
 }
 .nav-badge.red { background: var(--rope); }
 .nav-badge[hidden] { display: none; }
-.live-pill {
-  position: fixed; left: 50%; top: calc(4.2rem + env(safe-area-inset-top)); transform: translateX(-50%); z-index: 40;
-  font: inherit; font-weight: 700; padding: .55rem 1.1rem; border-radius: 999px; border: 0; cursor: pointer;
-  background: var(--water); color: #fff; box-shadow: 0 8px 24px rgba(14, 42, 59, .25);
-}
-.live-pill[hidden] { display: none; }
-@media (prefers-reduced-motion: no-preference) {
-  .live-pill:not([hidden]) { animation: pill-in .35s var(--ease); }
-  @keyframes pill-in { from { opacity: 0; transform: translate(-50%, -10px); } to { opacity: 1; transform: translate(-50%, 0); } }
-}
-
 /* ---------- Offline ---------- */
 .net-banner {
   position: fixed; left: 50%; bottom: calc(1rem + env(safe-area-inset-bottom)); transform: translateX(-50%); z-index: 45;

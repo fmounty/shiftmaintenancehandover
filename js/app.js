@@ -2,23 +2,23 @@
 // Step 1: username + password logins, roles, app layout, team admin and email recipients.
 // Handovers, maintenance and the dashboard are filled in by later steps.
 
-import { rpc, getToken, setToken, isConfigured, callFunction } from './supabase.js?v=45';
-import { APP_NAME, SITE_NAME } from './config.js?v=45';
-import { viewHandovers } from './handovers.js?v=45';
-import { viewMaintenance } from './maintenance.js?v=45';
-import { viewNotices, noticeCard, bindNoticeCards } from './notices.js?v=45';
-import { viewBriefing } from './briefing.js?v=45';
-import { viewInsights } from './insights.js?v=45';
-import { viewPlanned, plannedPanelHtml, bindJobCards } from './planned.js?v=45';
-import { initSearch, openSearch, shortcutLabel } from './search.js?v=45';
-import { viewHistory } from './history.js?v=45';
-import { getThemePref, setThemePref } from './theme.js?v=45';
-import { initOffline } from './offline.js?v=45';
-import { viewReport } from './report.js?v=45';
-import { viewKeys, keysPanelHtml } from './keys.js?v=45';
-import { setOutboxUser, flushOutbox, outbox } from './outbox.js?v=45';
-import { accountPushCard, adminPushCard } from './push.js?v=45';
-import { esc, toast, friendlyError, ukDate, ukTime, ukDateTime, ROLE_LABELS, AREA_LABELS, PRIORITY_LABELS, isManagerRole, isAdminRole } from './utils.js?v=45';
+import { rpc, getToken, setToken, isConfigured, callFunction } from './supabase.js?v=46';
+import { APP_NAME, SITE_NAME } from './config.js?v=46';
+import { viewHandovers } from './handovers.js?v=46';
+import { viewMaintenance } from './maintenance.js?v=46';
+import { viewNotices, noticeCard, bindNoticeCards } from './notices.js?v=46';
+import { viewBriefing } from './briefing.js?v=46';
+import { viewInsights } from './insights.js?v=46';
+import { viewPlanned, plannedPanelHtml, bindJobCards } from './planned.js?v=46';
+import { initSearch, openSearch, shortcutLabel } from './search.js?v=46';
+import { viewHistory } from './history.js?v=46';
+import { getThemePref, setThemePref } from './theme.js?v=46';
+import { initOffline } from './offline.js?v=46';
+import { viewReport } from './report.js?v=46';
+import { viewKeys, keysPanelHtml } from './keys.js?v=46';
+import { setOutboxUser, flushOutbox, outbox } from './outbox.js?v=46';
+import { accountPushCard, adminPushCard } from './push.js?v=46';
+import { esc, toast, friendlyError, ukDate, ukTime, ukDateTime, ROLE_LABELS, AREA_LABELS, PRIORITY_LABELS, isManagerRole, isAdminRole } from './utils.js?v=46';
 
 const app = document.getElementById('app');
 const state = { me: null, pulse: null, pulseTimer: null };
@@ -56,22 +56,52 @@ async function backOnline() {
     if (state.me) return render();
   }
   if (!state.me) return;
-  const view = document.getElementById('view');
-  if (currentPath().path === '/' && view) routes['/'].view(view, []);
-  else document.getElementById('livePill')?.removeAttribute('hidden');
+  refreshQuietly();
   pulse();
 }
 
 // ---------------------------------------------------------------- Live updates
 // Every 45 seconds (and when the app comes back to the front) ask the database
-// whether anything has changed. The dashboard refreshes itself; other pages
-// show a small "New updates" button so nobody loses what they're typing.
+// whether anything has changed. Menu badges always update. The dashboard and the
+// page for a single issue, handover or planned job refresh themselves in place,
+// unless the person has started typing there. Lists keep their filters and just
+// show the new data the next time they're opened.
 function startPulse() {
   clearInterval(state.pulseTimer);
   state.pulseTimer = setInterval(pulse, 45000);
   document.addEventListener('visibilitychange', () => { if (!document.hidden) pulse(); });
   window.addEventListener('focus', pulse);
   pulse();
+}
+
+// Has the person typed, picked or drawn anything on this page since it opened?
+let pageTouched = false;
+['input', 'change'].forEach((t) => document.addEventListener(t, (e) => { if (e.target.closest?.('#view')) pageTouched = true; }, true));
+document.addEventListener('pointerdown', (e) => { if (e.target.closest?.('#view canvas')) pageTouched = true; }, true);
+
+const ID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+let refreshing = false;
+async function refreshQuietly() {
+  const view = document.getElementById('view');
+  if (!view || refreshing) return;
+  const { path, rest } = currentPath();
+  if (path === '/') return routes['/'].view(view, []);
+  const single = ['/maintenance', '/handovers', '/planned'].includes(path) && rest.length === 1 && ID_RE.test(rest[0]);
+  const busy = pageTouched || view.contains(document.activeElement) && document.activeElement.matches('input, textarea, select, [contenteditable]');
+  if (!single || busy || document.querySelector('.qs:not([hidden])')) return;
+  // Build the new page out of sight, then swap it in, so there's no "Loading…" flash or jump.
+  refreshing = true;
+  const hash = location.hash, y = window.scrollY;
+  const fresh = view.cloneNode(false);
+  try {
+    await routes[path].view(fresh, rest);
+    for (let n = 0; n < 40 && /Loading…/.test(fresh.textContent) && fresh.textContent.length < 40; n++) await new Promise((r) => setTimeout(r, 100));
+    if (location.hash === hash && document.getElementById('view') === view && !pageTouched && !/Loading…/.test(fresh.textContent.slice(0, 40))) {
+      view.replaceWith(fresh);
+      window.scrollTo(0, y);
+    }
+  } catch { /* keep the page as it is */ }
+  refreshing = false;
 }
 
 let pulsing = false;
@@ -84,12 +114,7 @@ async function pulse() {
     const changed = state.pulse && p.sig !== state.pulse.sig;
     state.pulse = p;
     paintBadges();
-    if (changed) {
-      const { path } = currentPath();
-      const view = document.getElementById('view');
-      if (path === '/' && view) routes['/'].view(view, []);
-      else document.getElementById('livePill')?.removeAttribute('hidden');
-    }
+    if (changed) refreshQuietly();
   } catch { /* offline or signed out: try again next time */ }
   pulsing = false;
 }
@@ -171,6 +196,7 @@ function render() {
 
   const { path, rest } = currentPath();
   const route = routes[path];
+  pageTouched = false;
   if (route.admin && !isAdmin()) { location.hash = '#/'; return; }
   if (route.manager && !isManager()) { location.hash = '#/'; return; }
 
@@ -187,7 +213,7 @@ function render() {
       if (on) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current');
     });
     oldView.replaceWith(oldView.cloneNode(false)); // a clean page area: drops the old page and its listeners
-    document.getElementById('livePill')?.setAttribute('hidden', '');
+    pageTouched = false;
     if (location.hash !== lastRenderedHash) { lastRenderedHash = location.hash; window.scrollTo(0, 0); }
     paintBadges();
     route.view(document.getElementById('view'), rest);
@@ -230,13 +256,11 @@ function shell(path) {
         ${isAdmin() ? `<div class="section">Admin</div>${link('/admin/team', 'Team')}${link('/admin/recipients', 'Alerts')}` : ''}
       </nav>
       <main id="view"></main>
-    </div>
-    <button class="live-pill" id="livePill" hidden>New updates. Tap to refresh</button>`;
+    </div>`;
 }
 
 function bindShell() {
   document.getElementById('signOut').onclick = signOut;
-  document.getElementById('livePill').onclick = () => render();
   document.getElementById('searchBtn').onclick = () => openSearch(state.me);
   const nav = document.getElementById('sidenav');
   document.getElementById('menuBtn').onclick = () => nav.classList.toggle('open');
