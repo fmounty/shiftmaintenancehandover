@@ -1,9 +1,9 @@
 // Step 2 – shift handovers: list, write/edit, read and acknowledge, open actions.
 
-import { rpc, notifyFlaggedIssue } from './supabase.js?v=37';
-import { queueHandover, queueIssue, isOfflineError, newRef } from './outbox.js?v=37';
-import { detectIssues } from './detect.js?v=37';
-import { esc, toast, friendlyError, ukDate, ukTime, ukDateTime, PRIORITY_LABELS, priorityBadge, isManagerRole, sensitiveNotice, AREA_LABELS, STATUS_LABELS, SENSITIVE_NOTE_SHORT } from './utils.js?v=37';
+import { rpc, notifyFlaggedIssue } from './supabase.js?v=38';
+import { queueHandover, queueIssue, isOfflineError, newRef } from './outbox.js?v=38';
+import { detectIssues } from './detect.js?v=38';
+import { esc, toast, friendlyError, ukDate, ukTime, ukDateTime, PRIORITY_LABELS, priorityBadge, isManagerRole, sensitiveNotice, AREA_LABELS, STATUS_LABELS, SENSITIVE_NOTE_SHORT } from './utils.js?v=38';
 
 // The handover's sections, in the order they appear. 'maintenance_notes' sits with the
 // maintenance issue cards; 'member_experience_notes' sits with the % score.
@@ -459,7 +459,7 @@ async function formView(el, me, id) {
               <select class="d-area" aria-label="Area">${areaOptions(c.area)}</select>
               <input class="d-loc" value="${esc(c.location)}" placeholder="Exact spot" aria-label="Exact spot" maxlength="200">
               <select class="d-pri" aria-label="How urgent">${Object.entries(PRIORITY_LABELS).map(([k, l]) => `<option value="${k}" ${k === c.priority ? 'selected' : ''}>${l}</option>`).join('')}</select>
-              <label class="check d-flag-l"><input type="checkbox" class="d-flag" ${c.flag ? 'checked' : ''}><span>Flag</span></label>
+              <label class="d-flag-l" title="${c.flag ? 'Flagged: needs attention now. Click to unflag' : 'Flag as needing attention now'}"><input type="checkbox" class="d-flag" ${c.flag ? 'checked' : ''} aria-label="Flag as needing attention now"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 21V4"/><path class="fl" d="M5 4h11.5l-2.2 4.2 2.2 4.3H5z"/></svg></label>
             </div>
           </div>
         </li>`; }).join('')}</ul>`;

@@ -1,9 +1,9 @@
 // Working with no signal: registers the service worker that keeps the app's
 // files on the device, and shows a banner when the app is showing saved copies.
 
-import { net } from './supabase.js?v=37';
-import { ukDate, ukTime, ukDateTime, esc, friendlyError } from './utils.js?v=37';
-import { outbox, flushOutbox, discardItem } from './outbox.js?v=37';
+import { net } from './supabase.js?v=38';
+import { ukDate, ukTime, ukDateTime, esc, friendlyError } from './utils.js?v=38';
+import { outbox, flushOutbox, discardItem } from './outbox.js?v=38';
 
 export function initOffline(onBackOnline) {
   registerWorker();
