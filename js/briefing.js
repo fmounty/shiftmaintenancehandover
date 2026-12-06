@@ -1,7 +1,7 @@
 // "Start my shift": one guided pass through everything the incoming manager needs.
 
-import { rpc } from './supabase.js?v=44';
-import { esc, toast, friendlyError, ukDate, ukTime, ukDateTime, AREA_LABELS, PRIORITY_LABELS, priorityBadge } from './utils.js?v=44';
+import { rpc } from './supabase.js?v=45';
+import { esc, toast, friendlyError, ukDate, ukTime, ukDateTime, AREA_LABELS, PRIORITY_LABELS, priorityBadge } from './utils.js?v=45';
 
 // Handover sections shown in the briefing, in handover order (older boxes after).
 const NTK = [

@@ -1,9 +1,9 @@
 // Step 3 – maintenance log: report, track Open → In Progress → Resolved, comment, flag (emails managers).
 
-import { rpc, notifyFlaggedIssue } from './supabase.js?v=44';
-import { queueIssue, isOfflineError, newRef } from './outbox.js?v=44';
-import { photoPicker, uploadPhoto, preparePhoto, openViewer, thumbsHtml, MAX_PHOTOS } from './photos.js?v=44';
-import { esc, toast, friendlyError, ukDate, ukDateTime, AREA_LABELS, PRIORITY_LABELS, STATUS_LABELS, priorityBadge, SENSITIVE_NOTE_SHORT } from './utils.js?v=44';
+import { rpc, notifyFlaggedIssue } from './supabase.js?v=45';
+import { queueIssue, isOfflineError, newRef } from './outbox.js?v=45';
+import { photoPicker, uploadPhoto, preparePhoto, openViewer, thumbsHtml, MAX_PHOTOS } from './photos.js?v=45';
+import { esc, toast, friendlyError, ukDate, ukDateTime, AREA_LABELS, PRIORITY_LABELS, STATUS_LABELS, priorityBadge, SENSITIVE_NOTE_SHORT } from './utils.js?v=45';
 
 const FILTERS = [['open', 'Open'], ['flagged', 'Flagged'], ['resolved', 'Resolved'], ['all', 'All']];
 const STEPS = ['open', 'in_progress', 'resolved'];
@@ -138,7 +138,7 @@ async function detailView(el, me, id) {
                 <button type="button" data-s="${s}" ${n === stepIdx ? 'disabled aria-current="step"' : ''}>${STATUS_LABELS[s]}</button></li>`).join('')}
             </ol>
             <label for="statusNote" class="sr-only">Note with the status change</label>
-            <input id="statusNote" placeholder="Optional note with the change, e.g. contractor booked for Tuesday">
+            <input id="statusNote" placeholder="Optional note, e.g. contractor booked for Tuesday, or what was done to fix it">
             ${i.status === 'resolved' ? `<p class="muted" style="margin:.75rem 0 0">Fixed ${ukDateTime(i.resolved_at)}.</p>` : ''}
           </div>
         </div>
@@ -224,7 +224,12 @@ async function detailView(el, me, id) {
   el.querySelectorAll('.steps button[data-s]').forEach((b) => b.onclick = async () => {
     try {
       await rpc('app_issue_set_status', { p_id: i.id, p_status: b.dataset.s, p_note: el.querySelector('#statusNote').value });
-      toast(b.dataset.s === 'resolved' ? 'Marked as resolved.' : `Moved to ${STATUS_LABELS[b.dataset.s]}.`);
+      if (b.dataset.s === 'resolved') {
+        const res = await notifyFlaggedIssue(i.id, 'resolved');
+        const people = (n) => `${n} ${n === 1 ? 'person' : 'people'}`;
+        if (res.ok) toast(`Marked as resolved. Email sent to ${people(res.sentTo.length)}.`);
+        else toast(`Marked as resolved, but the email didn't send: ${res.reason}`, 'error');
+      } else toast(`Moved to ${STATUS_LABELS[b.dataset.s]}.`);
       reload();
     } catch (err) { toast(friendlyError(err), 'error'); }
   });

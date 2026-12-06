@@ -1,9 +1,9 @@
 // Step 2 – shift handovers: list, write/edit, read and acknowledge, open actions.
 
-import { rpc, notifyFlaggedIssue } from './supabase.js?v=44';
-import { queueHandover, queueIssue, isOfflineError, newRef } from './outbox.js?v=44';
-import { detectIssues } from './detect.js?v=44';
-import { esc, toast, friendlyError, ukDate, ukTime, ukDateTime, PRIORITY_LABELS, priorityBadge, isManagerRole, sensitiveNotice, AREA_LABELS, STATUS_LABELS, SENSITIVE_NOTE_SHORT } from './utils.js?v=44';
+import { rpc, notifyFlaggedIssue } from './supabase.js?v=45';
+import { queueHandover, queueIssue, isOfflineError, newRef } from './outbox.js?v=45';
+import { detectIssues } from './detect.js?v=45';
+import { esc, toast, friendlyError, ukDate, ukTime, ukDateTime, PRIORITY_LABELS, priorityBadge, isManagerRole, sensitiveNotice, AREA_LABELS, STATUS_LABELS, SENSITIVE_NOTE_SHORT } from './utils.js?v=45';
 
 // The handover's sections, in the order they appear. 'maintenance_notes' sits with the
 // maintenance issue cards; 'member_experience_notes' sits with the % score.

@@ -1,7 +1,8 @@
 // Supabase Edge Function: notify-flagged-issue
-// Called by the app when a maintenance issue is reported, and again if it's flagged later.
-// Emails everyone on the Alerts list using Resend. Flagged issues get the red "Flagged" email;
-// others get a plainer "New maintenance issue" email.
+// Called by the app when a maintenance issue is reported, again if it's flagged later,
+// and with event "resolved" when it's marked as resolved.
+// Emails everyone on the Alerts list using Resend. Flagged issues get the red "Flagged" email,
+// others a plainer "New maintenance issue" email, and resolved ones a green "Resolved" email.
 //
 // Secrets it needs (Supabase → Edge Functions → Secrets):
 //   RESEND_API_KEY – from resend.com
@@ -49,7 +50,7 @@ Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: cors });
 
   try {
-    const { token, issue_id } = await req.json();
+    const { token, issue_id, event } = await req.json();
     if (!token) return json({ error: "Not signed in" }, 401);
     if (!issue_id) return json({ error: "issue_id is required" }, 400);
 
@@ -91,10 +92,24 @@ Deno.serve(async (req) => {
     const appUrl = Deno.env.get("APP_URL") ?? "";
     const link = appUrl ? `${appUrl.replace(/\/$/, "")}/#/maintenance/${issue.id}` : "";
     const area = AREA[issue.area] ?? issue.area;
-    const flagged = Boolean(issue.flagged);
+    const resolved = event === "resolved";
+    if (resolved && issue.status !== "resolved") return json({ error: "That issue isn't resolved" }, 400);
+    const flagged = !resolved && Boolean(issue.flagged);
     const pri = String(issue.priority ?? "");
     const priLabel = pri.charAt(0).toUpperCase() + pri.slice(1);
-    const subject = `${flagged ? "⚑ Flagged maintenance issue" : "New maintenance issue"}: ${issue.title} (${area}, ${priLabel})`;
+    const subject = resolved
+      ? `✓ Resolved: ${issue.title} (${area})`
+      : `${flagged ? "⚑ Flagged maintenance issue" : "New maintenance issue"}: ${issue.title} (${area}, ${priLabel})`;
+    const daysOpen = (Date.parse(issue.resolved_at ?? new Date().toISOString()) - Date.parse(issue.created_at)) / 86400000;
+    const openFor = daysOpen < 1 ? "under a day" : `${Math.round(daysOpen)} day${Math.round(daysOpen) === 1 ? "" : "s"}`;
+    const stripe = resolved ? "#17845a" : flagged ? "#e5484d" : "#5cc8d7";
+    const heading = resolved ? "Maintenance issue resolved" : flagged ? "Maintenance issue flagged" : "New maintenance issue";
+    const byline = resolved
+      ? `Resolved by ${esc(issue.resolver_name || caller_name || "a member of staff")} on ${ukDateTime(issue.resolved_at ?? issue.resolved_logged_at ?? new Date().toISOString())}`
+      : flagged
+      ? `Flagged by ${esc(issue.flagger_name || caller_name || "a member of staff")} on ${ukDateTime(issue.flagged_at ?? new Date().toISOString())}`
+      : `Reported by ${esc(issue.reporter_name || caller_name || "a member of staff")} on ${ukDateTime(issue.created_at ?? new Date().toISOString())}`;
+    const sendPhotos = resolved ? [] : photos;
 
     const row = (label: string, value: string) =>
       `<tr><td style="padding:6px 14px 6px 0;color:#55707f;vertical-align:top;white-space:nowrap"><strong>${label}</strong></td><td style="padding:6px 0">${value}</td></tr>`;
@@ -103,21 +118,21 @@ Deno.serve(async (req) => {
       <div style="font-family:Arial,Helvetica,sans-serif;font-size:15px;color:#13232e;max-width:600px">
         <div style="background:#0e2a3b;color:#fff;padding:16px 20px;border-radius:10px 10px 0 0">
           <div style="font-size:13px;color:#5cc8d7;font-weight:bold">Management Hub, Newbury</div>
-          <div style="font-size:20px;font-weight:bold;margin-top:4px">${flagged ? "Maintenance issue flagged" : "New maintenance issue"}</div>
+          <div style="font-size:20px;font-weight:bold;margin-top:4px">${heading}</div>
         </div>
-        <div style="border:1px solid #d7e3e8;border-top:5px solid ${flagged ? "#e5484d" : "#5cc8d7"};padding:18px 20px;border-radius:0 0 10px 10px">
-          <p style="margin:0 0 14px;color:#55707f">${flagged
-            ? `Flagged by ${esc(issue.flagger_name || caller_name || "a member of staff")} on ${ukDateTime(issue.flagged_at ?? new Date().toISOString())}`
-            : `Reported by ${esc(issue.reporter_name || caller_name || "a member of staff")} on ${ukDateTime(issue.created_at ?? new Date().toISOString())}`}</p>
+        <div style="border:1px solid #d7e3e8;border-top:5px solid ${stripe};padding:18px 20px;border-radius:0 0 10px 10px">
+          <p style="margin:0 0 14px;color:#55707f">${byline}</p>
           <table style="border-collapse:collapse">
             ${row("Issue", `<strong>${esc(issue.title)}</strong>`)}
             ${row("Area", esc(area))}
             ${issue.location ? row("Location", esc(issue.location)) : ""}
+            ${resolved && issue.resolved_note ? row("What was done", esc(issue.resolved_note).replace(/\n/g, "<br>")) : ""}
             ${row("Priority", esc(priLabel))}
-            ${issue.flag_reason ? row("Why flagged", esc(issue.flag_reason)) : ""}
+            ${!resolved && issue.flag_reason ? row("Why flagged", esc(issue.flag_reason)) : ""}
             ${issue.description ? row("Details", esc(issue.description).replace(/\n/g, "<br>")) : ""}
-            ${row("Reported by", esc(issue.reporter_name ?? ""))}
-            ${photos.length ? row("Photos", `${photos.length} attached`) : ""}
+            ${row("Reported by", esc(issue.reporter_name ?? "") + (resolved ? ` on ${ukDateTime(issue.created_at)}` : ""))}
+            ${resolved ? row("Open for", openFor) : ""}
+            ${sendPhotos.length ? row("Photos", `${sendPhotos.length} attached`) : ""}
           </table>
           ${link ? `<p style="margin:22px 0 4px"><a href="${link}" style="background:#1f6f8b;color:#fff;padding:11px 18px;border-radius:8px;text-decoration:none;font-weight:bold">Open the issue</a></p>` : ""}
         </div>
@@ -128,7 +143,7 @@ Deno.serve(async (req) => {
       headers: { Authorization: `Bearer ${Deno.env.get("RESEND_API_KEY")}`, "Content-Type": "application/json" },
       body: JSON.stringify({
         from: Deno.env.get("EMAIL_FROM"), to: recipients, subject, html, text: toText(html),
-        attachments: photos.map((ph, n) => ({
+        attachments: sendPhotos.map((ph, n) => ({
           filename: `photo-${n + 1}.${ph.mime === "image/png" ? "png" : ph.mime === "image/webp" ? "webp" : "jpg"}`,
           content: ph.data,
         })),
