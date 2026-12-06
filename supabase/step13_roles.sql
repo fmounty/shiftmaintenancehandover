@@ -1,7 +1,7 @@
 -- Step 13: job-title roles.
--- Manager-level (same as Duty Manager): General Manager, Assistant General Manager,
+-- Manager-level (same as Duty Manager): General Manager,
 --   Health and Safety Manager, Clubroom Manager, Activities Manager.
--- Admin-level (same as Admin): Maintenance Operative.
+-- Admin-level (same as Admin): Maintenance Operative and Assistant General Manager.
 -- The old Staff role stays in the type (no one has it) but can no longer be given out.
 
 -- Run on its own first: new enum values can't be used in the same transaction.
@@ -15,7 +15,7 @@ alter type public.user_role add value if not exists 'maintenance_operative';
 -- Then:
 create or replace function public._is_admin(r public.user_role)
 returns boolean language sql immutable set search_path = public as $$
-  select r in ('admin', 'maintenance_operative')
+  select r in ('admin', 'maintenance_operative', 'assistant_general_manager')
 $$;
 create or replace function public._is_manager(r public.user_role)
 returns boolean language sql immutable set search_path = public as $$

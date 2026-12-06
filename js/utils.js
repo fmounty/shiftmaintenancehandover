@@ -34,7 +34,7 @@ export const ROLE_LABELS = {
   admin: 'Admin',
 };
 // Admin-level roles can manage the team and alerts. Every role here can do what a duty manager can.
-export const ADMIN_ROLES = ['admin', 'maintenance_operative'];
+export const ADMIN_ROLES = ['admin', 'maintenance_operative', 'assistant_general_manager'];
 export const isAdminRole = (role) => ADMIN_ROLES.includes(role);
 export const isManagerRole = (role) => role in ROLE_LABELS;
 export const PRIORITY_LABELS = { low: 'Low', medium: 'Medium', high: 'High', urgent: 'Urgent' };
