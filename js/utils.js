@@ -93,12 +93,12 @@ export function friendlyError(error) {
 
 // Shown wherever people write free text. The app is for maintenance updates and
 // need-to-know shift information, not for personal or sensitive records.
-export const SENSITIVE_NOTE_SHORT = 'Keep it to maintenance and need-to-know shift information. Don\'t record names, medical details or other personal information about members or staff.';
+export const SENSITIVE_NOTE_SHORT = 'Keep it to maintenance and need-to-know shift information. Don\'t record full names, contact details, medical details or other personal information about members or staff.';
 export function sensitiveNotice(extra = '') {
   return `<aside class="data-notice" role="note">
     <span class="data-notice-icon" aria-hidden="true">!</span>
     <div><b>Don't record sensitive information here.</b> This app is for maintenance updates and need-to-know information between shifts.
-      Leave out names, medical details, and anything about safeguarding, complaints against people, or HR matters.
+      First names are fine where they help (a compliment, a member to follow up with), but leave out surnames, contact details, membership numbers, medical details, and anything about safeguarding, complaints against people, or HR matters.
       Report those through the club's proper process (accident and incident forms, safeguarding procedure, or your line manager)
       and, if useful, just note here that it's been reported.${extra}</div>
   </aside>`;
