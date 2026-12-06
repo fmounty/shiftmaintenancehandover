@@ -1,9 +1,9 @@
 // Step 3 – maintenance log: report, track Open → In Progress → Resolved, comment, flag (emails managers).
 
-import { rpc, notifyFlaggedIssue } from './supabase.js?v=43';
-import { queueIssue, isOfflineError, newRef } from './outbox.js?v=43';
-import { photoPicker, uploadPhoto, preparePhoto, openViewer, thumbsHtml, MAX_PHOTOS } from './photos.js?v=43';
-import { esc, toast, friendlyError, ukDate, ukDateTime, AREA_LABELS, PRIORITY_LABELS, STATUS_LABELS, priorityBadge, SENSITIVE_NOTE_SHORT } from './utils.js?v=43';
+import { rpc, notifyFlaggedIssue } from './supabase.js?v=44';
+import { queueIssue, isOfflineError, newRef } from './outbox.js?v=44';
+import { photoPicker, uploadPhoto, preparePhoto, openViewer, thumbsHtml, MAX_PHOTOS } from './photos.js?v=44';
+import { esc, toast, friendlyError, ukDate, ukDateTime, AREA_LABELS, PRIORITY_LABELS, STATUS_LABELS, priorityBadge, SENSITIVE_NOTE_SHORT } from './utils.js?v=44';
 
 const FILTERS = [['open', 'Open'], ['flagged', 'Flagged'], ['resolved', 'Resolved'], ['all', 'All']];
 const STEPS = ['open', 'in_progress', 'resolved'];
@@ -324,13 +324,9 @@ async function formView(el, me, id) {
         </div>
         <div class="panel flag-panel"><div class="panel-body">
           <div class="flag-row">
-            <label class="flag-toggle" title="Flag as needing attention now"><input type="checkbox" id="flag" aria-describedby="flagHelp"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 21V4"/><path class="fl" d="M5 4h11.5l-2.2 4.2 2.2 4.3H5z"/></svg></label>
-            <label class="flag-row-text" for="flag"><b id="flagTitle">Flag this as needing attention now</b><br>
-              <span class="muted" id="flagHelp">Every new issue is emailed to the maintenance team. Flag anything that affects safety, closes an area or needs fixing today: it's marked urgent and sends phone alerts.</span></label>
-          </div>
-          <div id="flagReasonWrap" hidden>
-            <label for="flagReason">Why it needs attention</label>
-            <input id="flagReason" placeholder="e.g. Member trip hazard, area closed">
+            <label class="flag-toggle" title="Flag as urgent"><input type="checkbox" id="flag" aria-describedby="flagHelp" ${v.priority === 'urgent' ? 'checked' : ''}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 21V4"/><path class="fl" d="M5 4h11.5l-2.2 4.2 2.2 4.3H5z"/></svg></label>
+            <label class="flag-row-text" for="flag"><b id="flagTitle">Flag as urgent</b><br>
+              <span class="muted" id="flagHelp">Every report is emailed to the maintenance team automatically. Flag anything that affects safety, closes an area or needs fixing today: it's marked Urgent and also sends phone alerts.</span></label>
           </div>
         </div></div>` : ''}
 
@@ -344,11 +340,16 @@ async function formView(el, me, id) {
   const ref = newRef(); // lets a repeated send be stored once
   const photoRefs = [];
   const flag = el.querySelector('#flag');
+  // The flag means urgent: flagging picks Urgent, unflagging steps back to High,
+  // and picking a priority sets the flag to match.
+  const priRadio = (k) => el.querySelector(`input[name=priority][value=${k}]`);
+  const showFlag = () => { el.querySelector('#flagTitle').textContent = flag.checked ? 'Flagged as urgent' : 'Flag as urgent'; };
   flag?.addEventListener('change', () => {
-    el.querySelector('#flagReasonWrap').hidden = !flag.checked;
-    el.querySelector('#saveBtn').textContent = flag.checked ? 'Report and flag' : 'Report issue';
-    el.querySelector('#flagTitle').textContent = flag.checked ? 'Flagged as needing attention now' : 'Flag this as needing attention now';
+    if (flag.checked) priRadio('urgent').checked = true;
+    else if (priRadio('urgent').checked) priRadio('high').checked = true;
+    showFlag();
   });
+  if (flag) el.querySelectorAll('input[name=priority]').forEach((r) => r.addEventListener('change', () => { flag.checked = r.value === 'urgent' && r.checked; showFlag(); }));
 
   el.querySelector('#issueForm').onsubmit = async (e) => {
     e.preventDefault();
@@ -360,7 +361,7 @@ async function formView(el, me, id) {
       p_location: el.querySelector('#location').value, p_title: el.querySelector('#title').value,
       p_description: el.querySelector('#description').value,
       p_priority: el.querySelector('input[name=priority]:checked').value,
-      p_flag: flagged, p_flag_reason: flagged ? el.querySelector('#flagReason').value : '',
+      p_flag: flagged, p_flag_reason: '',
     };
     const photos = (picker?.photos ?? []).map((ph, n) => ({ ...ph, ref: photoRefs[n] ??= newRef() }));
     const keepForLater = async (issueId = null, remaining = photos) => {
@@ -394,7 +395,7 @@ async function formView(el, me, id) {
         try { return await keepForLater(newId); } catch { /* storage failed: say so below */ }
       }
       btn.disabled = false;
-      btn.textContent = flagged ? 'Report and flag' : 'Report issue';
+      btn.textContent = 'Report issue';
       toast(friendlyError(err), 'error');
     }
   };

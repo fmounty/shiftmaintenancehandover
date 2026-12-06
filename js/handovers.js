@@ -1,9 +1,9 @@
 // Step 2 – shift handovers: list, write/edit, read and acknowledge, open actions.
 
-import { rpc, notifyFlaggedIssue } from './supabase.js?v=43';
-import { queueHandover, queueIssue, isOfflineError, newRef } from './outbox.js?v=43';
-import { detectIssues } from './detect.js?v=43';
-import { esc, toast, friendlyError, ukDate, ukTime, ukDateTime, PRIORITY_LABELS, priorityBadge, isManagerRole, sensitiveNotice, AREA_LABELS, STATUS_LABELS, SENSITIVE_NOTE_SHORT } from './utils.js?v=43';
+import { rpc, notifyFlaggedIssue } from './supabase.js?v=44';
+import { queueHandover, queueIssue, isOfflineError, newRef } from './outbox.js?v=44';
+import { detectIssues } from './detect.js?v=44';
+import { esc, toast, friendlyError, ukDate, ukTime, ukDateTime, PRIORITY_LABELS, priorityBadge, isManagerRole, sensitiveNotice, AREA_LABELS, STATUS_LABELS, SENSITIVE_NOTE_SHORT } from './utils.js?v=44';
 
 // The handover's sections, in the order they appear. 'maintenance_notes' sits with the
 // maintenance issue cards; 'member_experience_notes' sits with the % score.
@@ -459,7 +459,7 @@ async function formView(el, me, id) {
               <select class="d-area" aria-label="Area">${areaOptions(c.area)}</select>
               <input class="d-loc" value="${esc(c.location)}" placeholder="Exact spot" aria-label="Exact spot" maxlength="200">
               <select class="d-pri" aria-label="How urgent">${Object.entries(PRIORITY_LABELS).map(([k, l]) => `<option value="${k}" ${k === c.priority ? 'selected' : ''}>${l}</option>`).join('')}</select>
-              <label class="d-flag-l flag-toggle" title="${c.flag ? 'Flagged: needs attention now. Click to unflag' : 'Flag as needing attention now'}"><input type="checkbox" class="d-flag" ${c.flag ? 'checked' : ''} aria-label="Flag as needing attention now"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 21V4"/><path class="fl" d="M5 4h11.5l-2.2 4.2 2.2 4.3H5z"/></svg></label>
+              <label class="d-flag-l flag-toggle" title="${c.flag ? 'Flagged as urgent. Click to unflag' : 'Flag as urgent'}"><input type="checkbox" class="d-flag" ${c.flag ? 'checked' : ''} aria-label="Flag as urgent"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 21V4"/><path class="fl" d="M5 4h11.5l-2.2 4.2 2.2 4.3H5z"/></svg></label>
             </div>
           </div>
         </li>`; }).join('')}</ul>`;
@@ -472,8 +472,13 @@ async function formView(el, me, id) {
       if (!row) return;
       const d = detected[Number(row.dataset.i)];
       const q = (c) => row.querySelector(c);
-      choices.set(d.key, { include: q('.d-on').checked, area: q('.d-area').value, location: q('.d-loc').value.trim(), priority: q('.d-pri').value, flag: q('.d-flag').checked });
-      if (e.target.matches('.d-on, .d-flag')) drawDetected();
+      // The flag means urgent: flagging sets Urgent, unflagging steps back to High,
+      // and picking a priority sets the flag to match.
+      let priority = q('.d-pri').value, flag = q('.d-flag').checked;
+      if (e.target.matches('.d-flag')) priority = flag ? 'urgent' : (priority === 'urgent' ? (d.priority !== 'urgent' ? d.priority : 'high') : priority);
+      if (e.target.matches('.d-pri')) flag = priority === 'urgent';
+      choices.set(d.key, { include: q('.d-on').checked, area: q('.d-area').value, location: q('.d-loc').value.trim(), priority, flag });
+      if (e.target.matches('.d-on, .d-flag, .d-pri')) drawDetected();
     });
     drawDetected();
   }
